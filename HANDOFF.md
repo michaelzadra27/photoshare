@@ -126,7 +126,7 @@ The browser walkthroughs used during development were throwaway scripts and aren
 1. Finish the deploy and create the real admin.
 2. Decide about keeping originals.
 3. Try it with one iPhone and one Android before inviting everyone.
-4. In GitHub's settings, make `main` the default branch, then delete `claude/family-photo-app` and `claude/hestia-profiles`. Everything in them is on `main`.
+4. Delete the old GitHub branches `claude/family-photo-app` and `claude/hestia-profiles`. Everything in them is on `main`, which is the default branch.
 5. Set up a domain and Resend if you want emails.
 
 Ideas that came up but weren't built: notifications, video, birthdays or moods on the home page, full-size downloads.
