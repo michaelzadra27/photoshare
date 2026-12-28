@@ -11,8 +11,8 @@
     {
       "binding": "DB",
       "database_name": "hestia",
-      // Replace with the id printed by `npx wrangler d1 create hestia`.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // From `npx wrangler d1 create hestia`. An identifier, not a secret.
+      "database_id": "69b29113-8523-4c33-8e64-0273495fe87b",
       "migrations_dir": "migrations"
     }
   ],
