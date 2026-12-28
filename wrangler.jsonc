@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "photoshare",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "photoshare",
+      // Replace with the id printed by `npx wrangler d1 create photoshare`.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "photoshare-photos" }],
+  // Daily cleanup of expired sign-ins and abandoned uploads.
+  "triggers": { "crons": ["17 9 * * *"] },
+  "observability": { "enabled": true },
+  "vars": {
+    // Sender for sign-in emails. The domain must be verified in Resend.
+    // Leave empty to run without email and share sign-in links yourself.
+    "EMAIL_FROM": ""
+  }
+}
