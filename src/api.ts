@@ -10,7 +10,7 @@ export class ApiError extends Error {
 }
 
 /** App.tsx listens for this to return to the sign-in screen. */
-export const SIGNED_OUT = "photoshare:signed-out";
+export const SIGNED_OUT = "hestia:signed-out";
 
 export async function api<T = { ok: true }>(method: string, path: string, body?: unknown): Promise<T> {
   const isFile = body instanceof Blob;
@@ -35,6 +35,9 @@ export async function api<T = { ok: true }>(method: string, path: string, body?:
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong. Please try again.");
 
 export const photoUrl = (id: string, variant: "large" | "thumb") => `/api/photos/${id}/${variant}`;
+
+export const profileImageUrl = (userId: string, image: "avatar" | "background", version: number) =>
+  `/api/profiles/${userId}/${image}?v=${version}`;
 
 /** Loads a path, and again whenever it changes or `reload` is called. */
 export function useLoad<T>(path: string) {

@@ -14,7 +14,7 @@ export async function sendSignInEmail(env: Env, { to, name, link, code, invitedB
   const prettyCode = `${code.slice(0, 4)} ${code.slice(4)}`;
   const subject = invitedBy ? `${invitedBy} invited you to ${APP_NAME}` : `Sign in to ${APP_NAME}`;
   const intro = invitedBy
-    ? `${invitedBy} invited you to ${APP_NAME}, our family's private place for photos.`
+    ? `${invitedBy} invited you to ${APP_NAME}, our family's private place for posts and photos.`
     : `Here's your sign-in link for ${APP_NAME}.`;
   const expiry = invitedBy ? "This works once and expires in 7 days." : "This works once and expires in 15 minutes.";
   const plain = `Hi ${name},\n\n${intro}\n\n${link}\n\nOr type this code in the app: ${prettyCode}\n\n${expiry} If you didn't expect this email, you can ignore it.`;
@@ -26,7 +26,7 @@ export async function sendSignInEmail(env: Env, { to, name, link, code, invitedB
 
   const html = `<div style="font-family:sans-serif;font-size:17px;line-height:1.5;color:#18211d;max-width:480px">
 <p>Hi ${escapeHtml(name)},</p><p>${escapeHtml(intro)}</p>
-<p><a href="${escapeHtml(link)}" style="display:inline-block;background:#1c5d45;color:#fff;padding:14px 24px;border-radius:10px;text-decoration:none;font-weight:bold">Open ${APP_NAME}</a></p>
+<p><a href="${escapeHtml(link)}" style="display:inline-block;background:#23272e;color:#fff;padding:14px 24px;text-decoration:none;font-weight:bold">Open ${APP_NAME}</a></p>
 <p>Or type this code in the app:<br><strong style="font-size:26px;letter-spacing:2px">${prettyCode}</strong></p>
 <p style="color:#5b6861;font-size:14px">${expiry} If you didn't expect this email, you can ignore it.</p></div>`;
 

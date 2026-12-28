@@ -61,7 +61,7 @@ beforeEach(async () => {
   await applyD1Migrations(env.DB, env.MIGRATIONS);
   // Storage may persist between tests, so start each one empty.
   await env.DB.batch(
-    ["comments", "reactions", "photos", "posts", "albums", "sessions", "login_tokens", "users"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
+    ["comments", "reactions", "photos", "posts", "albums", "profiles", "sessions", "login_tokens", "users"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
   );
   admin = await signIn(await addUser("admin", "admin"));
   ann = await signIn(await addUser("ann"));
@@ -246,4 +246,73 @@ test("cleanup removes abandoned uploads but not real posts", async () => {
   await cleanUp(env, Date.now() + 2 * DAY);
   expect(await env.PHOTOS.head(key)).toBeNull();
   expect((await json(call("GET", "/posts", { as: ann }))).posts).toHaveLength(1);
+});
+
+test("text posts appear at once, take reactions and comments, and can't be empty", async () => {
+  expect((await call("POST", "/posts", { as: ann, body: { caption: "  ", photos: [] } })).status).toBe(400);
+  const { id } = await json(call("POST", "/posts", { as: ann, body: { caption: "Dinner at 6", photos: [] } }));
+  await call("PUT", `/posts/${id}/reaction`, { as: bob, body: { emoji: "👏" } });
+  await call("POST", `/posts/${id}/comments`, { as: bob, body: { body: "On my way" } });
+  const [post] = (await json(call("GET", "/posts", { as: bob }))).posts;
+  expect(post).toMatchObject({ id, caption: "Dinner at 6", photos: [], reactions: { "👏": 1 }, myReaction: "👏", commentCount: 1 });
+  expect((await call("PATCH", `/posts/${id}`, { as: ann, body: { caption: "" } })).status).toBe(400);
+  const withPhoto = await share(ann);
+  expect((await call("POST", `/posts/${withPhoto.id}/comments`, { as: bob, body: { body: "x" } })).status).toBe(404);
+  expect((await call("DELETE", `/posts/${id}`, { as: ann })).status).toBe(200);
+});
+
+const PROFILE = {
+  headline: "Hi", mood: "sleepy", song: "Dreams", songUrl: "https://example.com/dreams", about: "Me",
+  details: { hometown: "Rome", bogus: "x" }, interests: { music: "Jazz" }, top: [] as string[],
+  theme: { background: "#112233", box: "#ffffff", bar: "#000000", pattern: "dots", font: "Georgia", imageFit: "tile", sidebar: "right" },
+};
+
+test("profiles save, filter unknown fields, and keep Top 8 order without removed people", async () => {
+  const annId = (await json(call("GET", "/me", { as: ann }))).id;
+  const adminId = (await json(call("GET", "/me", { as: admin }))).id;
+  expect((await json(call("GET", `/profiles/${annId}`, { as: bob }))).theme.font).toBe("Arial"); // defaults
+  expect((await call("PUT", "/profiles/me", { as: ann, body: { ...PROFILE, top: [bobId, annId, adminId] } })).status).toBe(200);
+  let view = await json(call("GET", `/profiles/${annId}`, { as: bob }));
+  expect(view).toMatchObject({ name: "ann", mood: "sleepy", details: { hometown: "Rome" }, theme: PROFILE.theme });
+  expect(view.details.bogus).toBeUndefined();
+  expect(view.email).toBeUndefined();
+  expect(view.top.map((p: any) => p.id)).toEqual([bobId, adminId]);
+  await call("DELETE", `/members/${bobId}`, { as: admin });
+  view = await json(call("GET", `/profiles/${annId}`, { as: ann }));
+  expect(view.top.map((p: any) => p.id)).toEqual([adminId]);
+  expect((await call("GET", `/profiles/${annId}`)).status).toBe(401);
+});
+
+test("profiles refuse unsafe links and styles", async () => {
+  const save = (extra: object) => call("PUT", "/profiles/me", { as: ann, body: { ...PROFILE, ...extra } });
+  expect((await save({ songUrl: "javascript:alert(1)" })).status).toBe(400);
+  for (const bad of [{ background: "red;}" }, { bar: "url(https://evil.test)" }, { font: "Evil" }, { pattern: "x" }]) {
+    expect((await save({ theme: { ...PROFILE.theme, ...bad } })).status).toBe(400);
+  }
+});
+
+test("profile pictures are private and survive saving the profile", async () => {
+  const annId = (await json(call("GET", "/me", { as: ann }))).id;
+  for (const image of ["avatar", "background"]) expect((await call("PUT", `/profiles/me/${image}`, { as: ann, raw: PIXELS })).status).toBe(200);
+  await call("PUT", "/profiles/me", { as: ann, body: PROFILE });
+  const view = await json(call("GET", `/profiles/${annId}`, { as: bob }));
+  expect(view.avatar).toBeGreaterThan(0);
+  expect(view.background).toBeGreaterThan(0);
+  expect((await call("GET", `/profiles/${annId}/avatar`)).status).toBe(401);
+  expect(new Uint8Array(await (await call("GET", `/profiles/${annId}/avatar`, { as: bob })).arrayBuffer())).toEqual(PIXELS);
+  await call("DELETE", "/profiles/me/avatar", { as: ann });
+  expect((await call("GET", `/profiles/${annId}/avatar`, { as: bob })).status).toBe(404);
+});
+
+test("profile comments can be deleted by the writer or the profile's owner, but not others", async () => {
+  const annId = (await json(call("GET", "/me", { as: ann }))).id;
+  const carol = await signIn(await addUser("carol"));
+  const leave = async () => {
+    await call("POST", `/profiles/${annId}/comments`, { as: bob, body: { body: "Nice page" } });
+    return (await json(call("GET", `/profiles/${annId}/comments`, { as: carol })))[0].id;
+  };
+  const first = await leave();
+  expect((await call("DELETE", `/comments/${first}`, { as: carol })).status).toBe(404);
+  expect((await call("DELETE", `/comments/${first}`, { as: ann })).status).toBe(200);
+  expect((await call("DELETE", `/comments/${await leave()}`, { as: bob })).status).toBe(200);
 });

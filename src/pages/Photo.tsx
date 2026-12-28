@@ -1,10 +1,11 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import type { Comment, Photo, Post } from "../../shared/types";
+import type { Photo, Post } from "../../shared/types";
 import { api, photoUrl, useLoad } from "../api";
 import { useMe } from "../App";
+import { Comments } from "../Comments";
 import { PostHeading, altText } from "../PostCard";
-import { ConfirmDialog, ErrorNote, Loading, Reactions, longDate, timeAgo, useAction } from "../ui";
+import { ConfirmDialog, ErrorNote, Loading, Reactions, longDate } from "../ui";
 
 export function PhotoPage() {
   const id = useParams().id!;
@@ -53,8 +54,11 @@ export function PhotoPage() {
         <PostHeading post={post} onChange={(p) => (p ? setPost(p) : navigate("/", { replace: true }))} />
         {post.caption && <p className="caption">{post.caption}</p>}
         {photo.takenAt && <p className="muted">Taken {longDate(photo.takenAt)}</p>}
-        <Reactions photo={photo} onChange={updatePhoto} />
-        <Comments key={photo.id} photoId={photo.id} />
+        <Reactions path={`/photos/${photo.id}`} item={photo} onChange={updatePhoto} />
+        <section className="box">
+          <h2>Comments</h2>
+          <Comments key={photo.id} path={`/photos/${photo.id}`} />
+        </section>
         {post.photos.length > 1 && (post.author.id === me.id || me.role === "admin") && (
           <button type="button" className="quiet" onClick={() => setConfirming(true)}>
             Delete only this photo
@@ -88,63 +92,5 @@ function Step({ to, children }: { to?: Photo; children: string }) {
     <span className="muted" aria-hidden>
       {children}
     </span>
-  );
-}
-
-function Comments({ photoId }: { photoId: string }) {
-  const { me } = useMe();
-  const { data, error, reload } = useLoad<Comment[]>(`/photos/${photoId}/comments`);
-  const [body, setBody] = useState("");
-  const [deleting, setDeleting] = useState<Comment>();
-  const sending = useAction();
-
-  const send = (e: FormEvent) => {
-    e.preventDefault();
-    sending.run(async () => {
-      await api("POST", `/photos/${photoId}/comments`, { body });
-      setBody("");
-      reload();
-    });
-  };
-
-  return (
-    <section className="comments">
-      <h2>Comments</h2>
-      <ErrorNote message={error} retry={reload} />
-      <ul>
-        {data?.map((c) => (
-          <li key={c.id}>
-            <strong>{c.author.name}</strong> <span className="muted">{timeAgo(c.createdAt)}</span>
-            <p>{c.body}</p>
-            {(c.author.id === me.id || me.role === "admin") && (
-              <button type="button" className="quiet" onClick={() => setDeleting(c)}>
-                Delete
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      <form onSubmit={send}>
-        <label>
-          Add a comment
-          <textarea rows={2} required maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} />
-        </label>
-        <ErrorNote message={sending.error} />
-        <button disabled={sending.busy}>Post comment</button>
-      </form>
-      {deleting && (
-        <ConfirmDialog
-          title="Delete this comment?"
-          body={deleting.body}
-          action="Delete"
-          onClose={() => setDeleting(undefined)}
-          onConfirm={async () => {
-            await api("DELETE", `/comments/${deleting.id}`);
-            setDeleting(undefined);
-            reload();
-          }}
-        />
-      )}
-    </section>
   );
 }

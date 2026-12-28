@@ -4,7 +4,9 @@ import { albums } from "./albums";
 import { auth, requireUser } from "./auth";
 import type { App, Env } from "./env";
 import { members } from "./members";
-import { comments, deletePosts, photos, posts } from "./posts";
+import { comments } from "./engagement";
+import { deletePosts, photos, posts } from "./posts";
+import { profiles } from "./profiles";
 import { DAY, fail, readJson, text } from "./util";
 
 const app = new Hono<App>().basePath("/api");
@@ -32,6 +34,7 @@ app.patch("/me", async (c) => {
 app.route("/members", members);
 app.route("/posts", posts);
 app.route("/photos", photos);
+app.route("/profiles", profiles);
 app.route("/comments", comments);
 app.route("/albums", albums);
 

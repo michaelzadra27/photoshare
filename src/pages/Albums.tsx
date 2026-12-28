@@ -1,10 +1,11 @@
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { Album } from "../../shared/types";
-import { api, photoUrl, useLoad } from "../api";
+import { api, useLoad } from "../api";
 import { useMe } from "../App";
-import { ConfirmDialog, Dialog, ErrorNote, Loading, plural, useAction } from "../ui";
+import { ConfirmDialog, Dialog, ErrorNote, Loading, useAction } from "../ui";
 import { PostList } from "./Feed";
+import { AlbumGrid } from "./Profile";
 
 export function AlbumsPage() {
   const { data, error, reload } = useLoad<Album[]>("/albums");
@@ -26,17 +27,7 @@ export function AlbumsPage() {
           <p>Make one for a birthday, a trip or a holiday. Anyone in the family can add photos to it.</p>
         </div>
       )}
-      <ul className="albums">
-        {data?.map((album) => (
-          <li key={album.id}>
-            <Link to={`/albums/${album.id}`}>
-              {album.coverPhotoId ? <img src={photoUrl(album.coverPhotoId, "thumb")} alt="" loading="lazy" /> : <span className="no-cover" />}
-              <strong>{album.title}</strong>
-              <span className="muted">{plural(album.photoCount, "photo")}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {data && <AlbumGrid albums={data} />}
       {creating && (
         <AlbumDialog
           heading="New album"

@@ -57,3 +57,12 @@ export async function preparePhoto(file: File): Promise<PreparedPhoto> {
     URL.revokeObjectURL(image.src);
   }
 }
+
+export async function resizePicture(file: File, maxEdge: number): Promise<Blob> {
+  const image = await decode(file);
+  try {
+    return (await resize(image, maxEdge, 0.85)).blob;
+  } finally {
+    URL.revokeObjectURL(image.src);
+  }
+}

@@ -1,14 +1,15 @@
-export const APP_NAME = "Photoshare";
+export const APP_NAME = "Hestia";
 export const REACTIONS = ["❤️", "😂", "😮", "👏", "😢"] as const;
 export const MAX_PHOTOS_PER_POST = 30;
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 export type Me = { id: string; name: string; email: string; role: "admin" | "member" };
 
+/** `avatar` is the version of their picture, or null if they have none. */
+export type Person = { id: string; name: string; avatar: number | null };
+
 /** email, joined and active are only sent to admins. */
-export type Member = {
-  id: string;
-  name: string;
+export type Member = Person & {
   role: "admin" | "member";
   email?: string;
   joined?: boolean;
@@ -17,21 +18,20 @@ export type Member = {
 
 export type SignInLink = { link: string; code: string; emailed: boolean };
 
-export type Photo = {
+export type Engagement = {
   id: string;
-  width: number;
-  height: number;
-  takenAt: number | null;
   reactions: Record<string, number>;
   myReaction: string | null;
   commentCount: number;
 };
 
-export type Post = {
-  id: string;
+export type Photo = Engagement & { width: number; height: number; takenAt: number | null };
+
+/** A post's own reactions and comments are used only when it has no photos. */
+export type Post = Engagement & {
   caption: string;
   publishedAt: number;
-  author: { id: string; name: string };
+  author: Person;
   album: { id: string; title: string } | null;
   photos: Photo[];
 };
@@ -42,7 +42,7 @@ export type Comment = {
   id: string;
   body: string;
   createdAt: number;
-  author: { id: string; name: string };
+  author: Person;
 };
 
 export type Album = {
@@ -54,3 +54,45 @@ export type Album = {
 };
 
 export type NewPhoto = { width: number; height: number; takenAt: number | null };
+
+export const DETAIL_FIELDS = { hometown: "Hometown", birthday: "Birthday", work: "Work or school", pets: "Pets", quote: "Favorite quote" } as const;
+export const INTEREST_FIELDS = { general: "General", music: "Music", movies: "Movies", tv: "TV", books: "Books", food: "Food", heroes: "Heroes" } as const;
+export const FONTS = ["Arial", "Verdana", "Georgia", "Times New Roman", "Courier New", "Comic Sans MS"] as const;
+export const PATTERNS = ["none", "stripes", "dots", "grid", "checks"] as const;
+export const TOP_LIMIT = 8;
+
+/** Text color isn't an option: it is worked out from these so it always stays readable. */
+export type Theme = {
+  background: string;
+  box: string;
+  bar: string;
+  pattern: (typeof PATTERNS)[number];
+  font: (typeof FONTS)[number];
+  imageFit: "tile" | "cover";
+  sidebar: "left" | "right";
+};
+
+export const DEFAULT_THEME: Theme = {
+  background: "#e9ebee",
+  box: "#ffffff",
+  bar: "#23272e",
+  pattern: "none",
+  font: "Arial",
+  imageFit: "tile",
+  sidebar: "left",
+};
+
+export type ProfileData = {
+  headline: string;
+  mood: string;
+  song: string;
+  songUrl: string;
+  about: string;
+  details: Partial<Record<keyof typeof DETAIL_FIELDS, string>>;
+  interests: Partial<Record<keyof typeof INTEREST_FIELDS, string>>;
+  theme: Theme;
+};
+
+export type Profile = Person & ProfileData & { background: number | null; top: Person[] };
+/** What the owner sends when saving. `top` is user ids in order. */
+export type ProfileUpdate = ProfileData & { top: string[] };

@@ -1,15 +1,18 @@
-# Photoshare
+# Hestia
 
-A private photo-sharing app for one family. Only people an admin invites can get in.
+A private social site for one family. Only people an admin invites can get in.
 
-- Share up to 30 photos at a time, with a caption and an optional album
-- React to and comment on each photo
+- **Posts:** text, or up to 30 photos at a time, with reactions and comments
+- **Albums:** anyone in the family can add to them
+- **Profiles:** each person gets a page with a picture, headline, mood, song, details, interests, a Top 8 and comments. They choose its colors, pattern or background picture, font and layout.
 - Sign in with an emailed link or code, with no passwords
 - Works in any browser and can be added to a phone's home screen
 
 ## How it works
 
 One Cloudflare Worker serves the React app (`src/`) and the API (`worker/`). Data is in D1, Cloudflare's SQLite database, and photos are in a private R2 bucket. Every photo request goes through the Worker, which checks that the person is signed in.
+
+Profiles are customized with fixed options, not custom HTML or CSS, so nobody's page can run code in someone else's browser. Text color is worked out from the chosen colors to stay readable.
 
 Photos are resized on the sender's device to at most 2560 px, plus a thumbnail. This removes location and other metadata. **Full-size originals are not stored, so this is not a photo backup.**
 
@@ -50,13 +53,13 @@ Sign-in emails are printed in the first terminal instead of being sent.
 3. Create the photo bucket. Leave its public access off.
 
    ```bash
-   npx wrangler r2 bucket create photoshare-photos
+   npx wrangler r2 bucket create hestia-photos
    ```
 
 4. Create the database, then copy the `database_id` it prints into `wrangler.jsonc`:
 
    ```bash
-   npx wrangler d1 create photoshare
+   npx wrangler d1 create hestia
    ```
 
 5. Deploy. This prints the app's address.
@@ -68,7 +71,7 @@ Sign-in emails are printed in the first terminal instead of being sent.
 6. Make yourself an admin, using that address, and open the link it prints:
 
    ```bash
-   npm run make-admin -- you@example.com "Your Name" https://photoshare.YOUR-NAME.workers.dev
+   npm run make-admin -- you@example.com "Your Name" https://hestia.YOUR-NAME.workers.dev
    ```
 
 If you are ever locked out, run step 6 again.
@@ -78,7 +81,7 @@ If you are ever locked out, run step 6 again.
 Until email is set up, inviting someone gives you a link and code to text them. To have the app send emails:
 
 1. Create a [Resend](https://resend.com) account and verify a domain you own.
-2. Set `EMAIL_FROM` in `wrangler.jsonc`, for example `Photoshare <photos@yourdomain.com>`.
+2. Set `EMAIL_FROM` in `wrangler.jsonc`, for example `Hestia <photos@yourdomain.com>`.
 3. Save your Resend API key:
 
    ```bash

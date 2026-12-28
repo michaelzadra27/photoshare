@@ -53,7 +53,7 @@ export function SharePage() {
     setErrors([]);
     setProgress({ done: 0, total: items.length * 2 });
     try {
-      let album = albumId;
+      let album = items.length ? albumId : "";
       if (album === NEW_ALBUM) {
         album = (await api<{ id: string }>("POST", "/albums", { title: newAlbum })).id;
         setAlbumId(album); // a retry must not create it twice
@@ -89,7 +89,7 @@ export function SharePage() {
       const results = await Promise.allSettled([worker(), worker(), worker()]);
       const failure = results.find((r) => r.status === "rejected");
       if (failure) throw failure.reason;
-      await api("POST", `/posts/${id}/publish`);
+      if (items.length) await api("POST", `/posts/${id}/publish`);
       navigate(album ? `/albums/${album}` : "/");
     } catch (error) {
       setErrors([messageOf(error)]);
@@ -100,7 +100,11 @@ export function SharePage() {
   const busy = progress !== undefined;
   return (
     <form className="share-form" onSubmit={share}>
-      <h1>Share photos</h1>
+      <h1>New post</h1>
+      <label>
+        {items.length ? "Caption (optional)" : "What do you want to say?"}
+        <textarea rows={4} maxLength={5000} disabled={busy} value={caption} onChange={(e) => setCaption(e.target.value)} />
+      </label>
       <div className="picker">
         {items.map((item, i) => (
           <figure key={item.key}>
@@ -122,14 +126,10 @@ export function SharePage() {
               addFiles(files);
             }}
           />
-          <span role="status">{preparing > 0 ? `Getting ${plural(preparing, "photo")} ready…` : items.length ? "Add more" : "Choose photos"}</span>
+          <span role="status">{preparing > 0 ? `Getting ${plural(preparing, "photo")} ready…` : items.length ? "Add more" : "Add photos"}</span>
         </label>
       </div>
-      <label>
-        Caption (optional)
-        <textarea rows={3} maxLength={2000} disabled={busy} value={caption} onChange={(e) => setCaption(e.target.value)} />
-      </label>
-      <label>
+      {items.length > 0 && <label>
         Album (optional)
         <select value={albumId} disabled={busy} onChange={(e) => setAlbumId(e.target.value)}>
           <option value="">No album</option>
@@ -140,8 +140,8 @@ export function SharePage() {
           ))}
           <option value={NEW_ALBUM}>New album…</option>
         </select>
-      </label>
-      {albumId === NEW_ALBUM && (
+      </label>}
+      {items.length > 0 && albumId === NEW_ALBUM && (
         <label>
           New album name
           <input required maxLength={80} disabled={busy} value={newAlbum} onChange={(e) => setNewAlbum(e.target.value)} />
@@ -150,12 +150,12 @@ export function SharePage() {
       {errors.map((message, i) => (
         <ErrorNote key={i} message={message} />
       ))}
-      <button disabled={busy || preparing > 0 || items.length === 0}>
-        {items.length ? `Share ${plural(items.length, "photo")}` : "Share"}
+      <button disabled={busy || preparing > 0 || (items.length === 0 && !caption.trim())}>
+        {items.length ? `Share ${plural(items.length, "photo")}` : "Post"}
       </button>
       {progress && (
         <label>
-          Sharing… keep this open until it finishes.
+          Posting… keep this open until it finishes.
           <progress value={progress.done} max={progress.total} />
         </label>
       )}

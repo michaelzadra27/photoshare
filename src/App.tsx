@@ -3,9 +3,12 @@ import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom"
 import { APP_NAME, type Me } from "../shared/types";
 import { ApiError, SIGNED_OUT, api, messageOf } from "./api";
 import { AlbumPage, AlbumsPage } from "./pages/Albums";
+import { EditProfilePage } from "./pages/EditProfile";
 import { FamilyPage } from "./pages/Family";
 import { FeedPage } from "./pages/Feed";
 import { PhotoPage } from "./pages/Photo";
+import { PostPage } from "./pages/Post";
+import { ProfilePage } from "./pages/Profile";
 import { SharePage } from "./pages/Share";
 import { SignInPage, WelcomePage } from "./pages/SignIn";
 import { ErrorNote, Loading } from "./ui";
@@ -52,12 +55,13 @@ export function App() {
         </NavLink>
         <nav>
           <NavLink to="/" end>
-            Photos
+            Home
           </NavLink>
           <NavLink to="/albums">Albums</NavLink>
           <NavLink to="/family">Family</NavLink>
+          <NavLink to={`/profile/${me.id}`}>Profile</NavLink>
           <NavLink to="/share" className="share">
-            Share
+            Post
           </NavLink>
         </nav>
       </header>
@@ -68,6 +72,9 @@ export function App() {
           <Route path="/albums/:id" element={<AlbumPage />} />
           <Route path="/family" element={<FamilyPage />} />
           <Route path="/share" element={<SharePage />} />
+          <Route path="/post/:id" element={<PostPage />} />
+          <Route path="/profile/edit" element={<EditProfilePage />} />
+          <Route path="/profile/:id" element={<ProfilePage />} />
           <Route path="/photo/:id" element={<PhotoPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

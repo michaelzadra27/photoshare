@@ -1,5 +1,5 @@
 // Adds (or restores) an admin and prints a sign-in link. Needs access to the Cloudflare account.
-//   npm run make-admin -- you@example.com "Your Name" https://photoshare.example.workers.dev
+//   npm run make-admin -- you@example.com "Your Name" https://hestia.example.workers.dev
 //   npm run make-admin -- you@example.com "Your Name" --local
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";

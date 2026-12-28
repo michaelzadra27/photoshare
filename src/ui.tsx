@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { REACTIONS, type Photo } from "../shared/types";
-import { api, messageOf } from "./api";
+import { Link } from "react-router-dom";
+import { type Engagement, type Person, REACTIONS } from "../shared/types";
+import { api, messageOf, profileImageUrl } from "./api";
 
 export function timeAgo(ms: number): string {
   const minutes = Math.round((Date.now() - ms) / 60_000);
@@ -29,6 +30,30 @@ export function ErrorNote({ message, retry }: { message?: string; retry?: () => 
         </button>
       )}
     </div>
+  );
+}
+
+export const PersonLink = ({ person }: { person: Person }) => (
+  <Link to={`/profile/${person.id}`} className="person">
+    {person.name}
+  </Link>
+);
+
+/** `plain` leaves out the link, for places that already have one. */
+export function Avatar({ person, large, plain }: { person: Person; large?: boolean; plain?: boolean }) {
+  const className = `avatar${large ? " large" : ""}`;
+  const picture = person.avatar ? (
+    <img className={className} src={profileImageUrl(person.id, "avatar", person.avatar)} alt="" />
+  ) : (
+    <span className={className} aria-hidden>
+      {[...person.name][0]?.toUpperCase()}
+    </span>
+  );
+  if (plain || large) return picture;
+  return (
+    <Link to={`/profile/${person.id}`} tabIndex={-1} aria-hidden>
+      {picture}
+    </Link>
   );
 }
 
@@ -103,19 +128,20 @@ export function ConfirmDialog(props: { title: string; body: string; action: stri
 
 const REACTION_NAMES: Record<string, string> = { "❤️": "Love", "😂": "Funny", "😮": "Wow", "👏": "Applause", "😢": "Sad" };
 
-export function Reactions({ photo, onChange }: { photo: Photo; onChange: (photo: Photo) => void }) {
+/** `path` is the photo or post, such as "/photos/123". */
+export function Reactions<T extends Engagement>({ path, item, onChange }: { path: string; item: T; onChange: (item: T) => void }) {
   const { error, run } = useAction();
   const choose = (emoji: string) => {
-    const next = photo.myReaction === emoji ? null : emoji;
-    const reactions = { ...photo.reactions };
-    if (photo.myReaction) reactions[photo.myReaction] = (reactions[photo.myReaction] ?? 1) - 1;
+    const next = item.myReaction === emoji ? null : emoji;
+    const reactions = { ...item.reactions };
+    if (item.myReaction) reactions[item.myReaction] = (reactions[item.myReaction] ?? 1) - 1;
     if (next) reactions[next] = (reactions[next] ?? 0) + 1;
-    onChange({ ...photo, reactions, myReaction: next });
+    onChange({ ...item, reactions, myReaction: next });
     run(async () => {
       try {
-        await api("PUT", `/photos/${photo.id}/reaction`, { emoji: next });
+        await api("PUT", `${path}/reaction`, { emoji: next });
       } catch (e) {
-        onChange(photo);
+        onChange(item);
         throw e;
       }
     });
@@ -127,12 +153,12 @@ export function Reactions({ photo, onChange }: { photo: Photo; onChange: (photo:
           <button
             key={emoji}
             type="button"
-            aria-pressed={photo.myReaction === emoji}
-            aria-label={`${REACTION_NAMES[emoji]}, ${photo.reactions[emoji] || 0}`}
+            aria-pressed={item.myReaction === emoji}
+            aria-label={`${REACTION_NAMES[emoji]}, ${item.reactions[emoji] || 0}`}
             onClick={() => choose(emoji)}
           >
             <span aria-hidden>{emoji}</span>
-            {photo.reactions[emoji] ? <b aria-hidden>{photo.reactions[emoji]}</b> : null}
+            {item.reactions[emoji] ? <b aria-hidden>{item.reactions[emoji]}</b> : null}
           </button>
         ))}
       </div>

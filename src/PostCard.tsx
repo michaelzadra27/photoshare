@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import type { Album, Photo, Post } from "../shared/types";
 import { api, photoUrl, useLoad } from "./api";
 import { useMe } from "./App";
-import { ConfirmDialog, Dialog, ErrorNote, Reactions, plural, timeAgo, useAction } from "./ui";
+import { Avatar, ConfirmDialog, Dialog, ErrorNote, PersonLink, Reactions, plural, timeAgo, useAction } from "./ui";
 
 const GRID_LIMIT = 6;
 
@@ -13,14 +13,15 @@ export const altText = (post: Post, photo: Photo) => {
 };
 
 /** `onChange(null)` means the post was deleted. */
-export function PostCard({ post, onChange }: { post: Post; onChange: (post: Post | null) => void }) {
+export function PostCard(props: { post: Post; onChange: (post: Post | null) => void; linkToComments?: boolean }) {
+  const { post, onChange, linkToComments = true } = props;
   const [single] = post.photos;
   const shown = post.photos.slice(0, GRID_LIMIT);
   const more = post.photos.length - shown.length;
   return (
     <article className="post">
       <PostHeading post={post} onChange={onChange} />
-      {post.photos.length === 1 ? (
+      {post.photos.length === 0 ? null : post.photos.length === 1 ? (
         <Link to={`/photo/${single.id}`} className="single">
           <img src={photoUrl(single.id, "large")} width={single.width} height={single.height} alt={altText(post, single)} loading="lazy" />
         </Link>
@@ -35,10 +36,15 @@ export function PostCard({ post, onChange }: { post: Post; onChange: (post: Post
         </div>
       )}
       {post.caption && <p className="caption">{post.caption}</p>}
-      {post.photos.length === 1 ? (
+      {post.photos.length === 0 ? (
         <div className="post-foot">
-          <Reactions photo={single} onChange={(photo) => onChange({ ...post, photos: [photo] })} />
-          <Link to={`/photo/${single.id}`}>{single.commentCount ? plural(single.commentCount, "comment") : "Add a comment"}</Link>
+          <Reactions path={`/posts/${post.id}`} item={post} onChange={onChange} />
+          {linkToComments && <Link to={`/post/${post.id}`}>{commentLabel(post.commentCount)}</Link>}
+        </div>
+      ) : post.photos.length === 1 ? (
+        <div className="post-foot">
+          <Reactions path={`/photos/${single.id}`} item={single} onChange={(photo) => onChange({ ...post, photos: [photo] })} />
+          <Link to={`/photo/${single.id}`}>{commentLabel(single.commentCount)}</Link>
         </div>
       ) : (
         <GroupSummary post={post} />
@@ -46,6 +52,8 @@ export function PostCard({ post, onChange }: { post: Post; onChange: (post: Post
     </article>
   );
 }
+
+const commentLabel = (count: number) => (count ? plural(count, "comment") : "Add a comment");
 
 function GroupSummary({ post }: { post: Post }) {
   const comments = post.photos.reduce((n, p) => n + p.commentCount, 0);
@@ -65,8 +73,9 @@ export function PostHeading({ post, onChange }: { post: Post; onChange: (post: P
   const close = () => setDialog(undefined);
   return (
     <header>
-      <div>
-        <strong>{post.author.name}</strong>
+      <Avatar person={post.author} />
+      <div className="byline">
+        <PersonLink person={post.author} />
         <span className="muted">
           {timeAgo(post.publishedAt)}
           {post.album && (
@@ -90,7 +99,7 @@ export function PostHeading({ post, onChange }: { post: Post; onChange: (post: P
       {dialog === "edit" && <EditPost post={post} onClose={close} onSaved={onChange} />}
       {dialog === "delete" && (
         <ConfirmDialog
-          title={post.photos.length === 1 ? "Delete this photo?" : `Delete all ${post.photos.length} photos?`}
+          title={post.photos.length === 0 ? "Delete this post?" : post.photos.length === 1 ? "Delete this photo?" : `Delete all ${post.photos.length} photos?`}
           body="This removes it for everyone, along with its comments. It can't be undone."
           action="Delete"
           onClose={close}
@@ -122,10 +131,10 @@ function EditPost({ post, onClose, onSaved }: { post: Post; onClose: () => void;
     <Dialog title="Edit post" onClose={onClose}>
       <form onSubmit={save}>
         <label>
-          Caption
-          <textarea rows={3} maxLength={2000} value={caption} onChange={(e) => setCaption(e.target.value)} />
+          {post.photos.length ? "Caption" : "Text"}
+          <textarea rows={4} maxLength={5000} required={!post.photos.length} value={caption} onChange={(e) => setCaption(e.target.value)} />
         </label>
-        <label>
+        {post.photos.length > 0 && <label>
           Album
           <select value={albumId} disabled={!albums.data} onChange={(e) => setAlbumId(e.target.value)}>
             <option value="">No album</option>
@@ -135,7 +144,7 @@ function EditPost({ post, onClose, onSaved }: { post: Post; onClose: () => void;
               </option>
             ))}
           </select>
-        </label>
+        </label>}
         <ErrorNote message={error ?? albums.error} />
         <div className="buttons">
           <button disabled={busy || !albums.data}>Save</button>

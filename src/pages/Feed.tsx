@@ -5,7 +5,7 @@ import { api, messageOf } from "../api";
 import { PostCard } from "../PostCard";
 import { ErrorNote, Loading } from "../ui";
 
-export function PostList({ album, empty }: { album?: string; empty: React.ReactNode }) {
+export function PostList({ album, author, empty }: { album?: string; author?: string; empty: React.ReactNode }) {
   const [posts, setPosts] = useState<Post[]>();
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState<string>();
@@ -18,7 +18,7 @@ export function PostList({ album, empty }: { album?: string; empty: React.ReactN
       loading.current = true;
       setError(undefined);
       try {
-        const query = new URLSearchParams({ ...(album && { album }), ...(from && { cursor: from }) });
+        const query = new URLSearchParams({ ...(album && { album }), ...(author && { author }), ...(from && { cursor: from }) });
         const page = await api<PostPage>("GET", `/posts?${query}`);
         setPosts((old) => (from ? [...(old ?? []), ...page.posts] : page.posts));
         setCursor(page.nextCursor);
@@ -28,7 +28,7 @@ export function PostList({ album, empty }: { album?: string; empty: React.ReactN
         loading.current = false;
       }
     },
-    [album],
+    [album, author],
   );
 
   useEffect(() => {
@@ -68,14 +68,14 @@ export function PostList({ album, empty }: { album?: string; empty: React.ReactN
 export function FeedPage() {
   return (
     <>
-      <h1 className="sr-only">Latest photos</h1>
+      <h1 className="sr-only">Latest posts</h1>
       <PostList
         empty={
           <>
-            <h2>No photos yet</h2>
-            <p>Share the first one and everyone in the family will see it here.</p>
+            <h2>Nothing here yet</h2>
+            <p>Write something or share some photos. Everyone in the family will see it here.</p>
             <Link to="/share" className="button">
-              Share photos
+              Write the first post
             </Link>
           </>
         }

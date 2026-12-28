@@ -5,14 +5,14 @@ import { emailConfigured, sendSignInEmail } from "./email";
 import type { App } from "./env";
 import { email, fail, readJson, text } from "./util";
 
-type Row = { id: string; name: string; email: string; role: "admin" | "member"; active: number; joined_at: number | null };
+type Row = { id: string; name: string; email: string; role: "admin" | "member"; avatar_at: number | null; active: number; joined_at: number | null };
 
 export const members = new Hono<App>();
 
 members.get("/", async (c) => {
   const isAdmin = c.get("user").role === "admin";
   const { results } = await c.env.DB.prepare(
-    "SELECT id, name, email, role, active, joined_at FROM users WHERE active = 1 OR ? ORDER BY active DESC, name COLLATE NOCASE",
+    "SELECT id, name, email, role, avatar_at, active, joined_at FROM users WHERE active = 1 OR ? ORDER BY active DESC, name COLLATE NOCASE",
   )
     .bind(isAdmin ? 1 : 0)
     .all<Row>();
@@ -20,8 +20,8 @@ members.get("/", async (c) => {
     results.map(
       (r): Member =>
         isAdmin
-          ? { id: r.id, name: r.name, role: r.role, email: r.email, joined: r.joined_at !== null, active: r.active === 1 }
-          : { id: r.id, name: r.name, role: r.role },
+          ? { id: r.id, name: r.name, avatar: r.avatar_at, role: r.role, email: r.email, joined: r.joined_at !== null, active: r.active === 1 }
+          : { id: r.id, name: r.name, avatar: r.avatar_at, role: r.role },
     ),
   );
 });

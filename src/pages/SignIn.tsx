@@ -30,7 +30,7 @@ export function SignInPage({ onSignedIn }: { onSignedIn: () => void }) {
   return (
     <main className="narrow">
       <h1>{APP_NAME}</h1>
-      <p className="lead">Our family's private place for photos.</p>
+      <p className="lead">Our family's private corner of the internet.</p>
       {step === "email" ? (
         <form onSubmit={requestEmail}>
           <label>
@@ -98,11 +98,11 @@ export function WelcomePage({ onSignedIn }: { onSignedIn: () => void }) {
   return (
     <main className="narrow">
       <h1>Welcome to {APP_NAME}</h1>
-      <p className="lead">Our family's private place for photos.</p>
+      <p className="lead">Our family's private corner of the internet.</p>
       <ErrorNote message={error} />
       {token && !error && (
         <button type="button" disabled={busy} onClick={open}>
-          See the photos
+          Come in
         </button>
       )}
       {(!token || error) && (

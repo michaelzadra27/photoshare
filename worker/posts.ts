@@ -1,9 +1,11 @@
 import { type Context, Hono } from "hono";
-import { MAX_FILE_BYTES, MAX_PHOTOS_PER_POST, type Photo, type Post, type PostPage, REACTIONS } from "../shared/types";
+import { MAX_FILE_BYTES, MAX_PHOTOS_PER_POST, type Photo, type Post, type PostPage } from "../shared/types";
+import { addComment, listComments, setReaction } from "./engagement";
 import type { App, Env } from "./env";
 import { fail, readJson, text } from "./util";
 
 const PAGE_SIZE = 12;
+const MAX_POST_LENGTH = 5000;
 const VARIANTS = ["large", "thumb"] as const;
 type Variant = (typeof VARIANTS)[number];
 
@@ -20,11 +22,12 @@ type PostRow = {
   published_at: number;
   user_id: string;
   user_name: string;
+  user_avatar: number | null;
   album_id: string | null;
   album_title: string | null;
 };
 
-const POST_SELECT = `SELECT p.id, p.caption, p.published_at, p.user_id, u.name AS user_name, a.id AS album_id, a.title AS album_title
+const POST_SELECT = `SELECT p.id, p.caption, p.published_at, p.user_id, u.name AS user_name, u.avatar_at AS user_avatar, a.id AS album_id, a.title AS album_title
   FROM posts p JOIN users u ON u.id = p.user_id LEFT JOIN albums a ON a.id = p.album_id
   WHERE p.published_at IS NOT NULL`;
 
@@ -32,7 +35,7 @@ async function withPhotos(env: Env, rows: PostRow[], viewerId: string): Promise<
   if (!rows.length) return [];
   const inPosts = `(${rows.map(() => "?").join(",")})`;
   const ids = rows.map((r) => r.id);
-  const [photoRows, reactionRows] = await env.DB.batch<Record<string, never>>([
+  const [photoRows, reactionRows, postReactionRows, postCommentRows] = await env.DB.batch<Record<string, never>>([
     env.DB.prepare(
       `SELECT ph.id, ph.post_id, ph.width, ph.height, ph.taken_at,
          (SELECT COUNT(*) FROM comments c WHERE c.photo_id = ph.id) AS comment_count
@@ -42,6 +45,10 @@ async function withPhotos(env: Env, rows: PostRow[], viewerId: string): Promise<
       `SELECT r.photo_id, r.emoji, COUNT(*) AS n, MAX(r.user_id = ?) AS mine
        FROM reactions r JOIN photos ph ON ph.id = r.photo_id WHERE ph.post_id IN ${inPosts} GROUP BY r.photo_id, r.emoji`,
     ).bind(viewerId, ...ids),
+    env.DB.prepare(
+      `SELECT post_id, emoji, COUNT(*) AS n, MAX(user_id = ?) AS mine FROM reactions WHERE post_id IN ${inPosts} GROUP BY post_id, emoji`,
+    ).bind(viewerId, ...ids),
+    env.DB.prepare(`SELECT post_id, COUNT(*) AS n FROM comments WHERE post_id IN ${inPosts} GROUP BY post_id`).bind(...ids),
   ]);
 
   const photos = new Map<string, Photo>();
@@ -67,14 +74,27 @@ async function withPhotos(env: Env, rows: PostRow[], viewerId: string): Promise<
     if (r.mine) photo.myReaction = r.emoji;
   }
 
-  return rows.map((r) => ({
-    id: r.id,
-    caption: r.caption,
-    publishedAt: r.published_at,
-    author: { id: r.user_id, name: r.user_name },
-    album: r.album_id && r.album_title ? { id: r.album_id, title: r.album_title } : null,
-    photos: byPost.get(r.id)!,
-  }));
+  const result = rows.map(
+    (r): Post => ({
+      id: r.id,
+      caption: r.caption,
+      publishedAt: r.published_at,
+      author: { id: r.user_id, name: r.user_name, avatar: r.user_avatar },
+      album: r.album_id && r.album_title ? { id: r.album_id, title: r.album_title } : null,
+      photos: byPost.get(r.id)!,
+      reactions: {},
+      myReaction: null,
+      commentCount: 0,
+    }),
+  );
+  const postById = new Map(result.map((p) => [p.id, p]));
+  for (const r of postReactionRows.results as unknown as { post_id: string; emoji: string; n: number; mine: number }[]) {
+    const post = postById.get(r.post_id)!;
+    post.reactions[r.emoji] = r.n;
+    if (r.mine) post.myReaction = r.emoji;
+  }
+  for (const r of postCommentRows.results as unknown as { post_id: string; n: number }[]) postById.get(r.post_id)!.commentCount = r.n;
+  return result;
 }
 
 /** The caller must be the post's author, or an admin. */
@@ -98,6 +118,16 @@ async function publishedPhoto(c: Context<App>, id: string) {
   return row;
 }
 
+/** Posts with photos take reactions and comments on each photo instead. */
+async function textPostId(c: Context<App>) {
+  const row = await c.env.DB.prepare(
+    "SELECT id FROM posts WHERE id = ? AND published_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM photos WHERE post_id = posts.id)",
+  )
+    .bind(c.req.param("id") ?? "")
+    .first<{ id: string }>();
+  return row?.id ?? fail(404, "That post is gone.");
+}
+
 async function albumIdFrom(c: Context<App>, value: unknown): Promise<string | null> {
   if (value === null || value === undefined || value === "") return null;
   const album =
@@ -117,6 +147,11 @@ posts.get("/", async (c) => {
     sql += " AND p.album_id = ?";
     args.push(album);
   }
+  const author = c.req.query("author");
+  if (author) {
+    sql += " AND p.user_id = ?";
+    args.push(author);
+  }
   if (cursorId) {
     sql += " AND (p.published_at, p.id) < (?, ?)";
     args.push(Number(cursorTime) || 0, cursorId);
@@ -132,12 +167,23 @@ posts.get("/", async (c) => {
   } satisfies PostPage);
 });
 
-/** Creates a hidden post. The client then uploads each file and publishes. */
+posts.get("/:id", async (c) => {
+  const row = await c.env.DB.prepare(`${POST_SELECT} AND p.id = ?`).bind(c.req.param("id")).first<PostRow>();
+  if (!row) fail(404, "That post is gone.");
+  return c.json((await withPhotos(c.env, [row], c.get("user").id))[0]);
+});
+
+posts.put("/:id/reaction", async (c) => setReaction(c, "post", await textPostId(c)));
+posts.get("/:id/comments", async (c) => listComments(c, "post", await textPostId(c)));
+posts.post("/:id/comments", async (c) => addComment(c, "post", await textPostId(c)));
+
+/** Text posts appear at once. With photos, the post stays hidden until the client uploads each file and publishes. */
 posts.post("/", async (c) => {
   const body = await readJson(c);
-  const caption = text(body.caption, "Caption", 2000, true);
+  const caption = text(body.caption, "Text", MAX_POST_LENGTH, true);
   const albumId = await albumIdFrom(c, body.albumId);
-  if (!Array.isArray(body.photos) || !body.photos.length) fail(400, "Choose at least one photo.");
+  if (!Array.isArray(body.photos)) fail(400, "That request wasn't valid.");
+  if (!body.photos.length && !caption) fail(400, "Write something or add a photo.");
   if (body.photos.length > MAX_PHOTOS_PER_POST) fail(400, `You can share up to ${MAX_PHOTOS_PER_POST} photos at a time.`);
 
   const postId = crypto.randomUUID();
@@ -152,12 +198,13 @@ posts.post("/", async (c) => {
     takenAt: Number.isSafeInteger(p?.takenAt) ? (p.takenAt as number) : null,
   }));
   await c.env.DB.batch([
-    c.env.DB.prepare("INSERT INTO posts (id, user_id, album_id, caption, created_at) VALUES (?, ?, ?, ?, ?)").bind(
+    c.env.DB.prepare("INSERT INTO posts (id, user_id, album_id, caption, created_at, published_at) VALUES (?, ?, ?, ?, ?, ?)").bind(
       postId,
       c.get("user").id,
-      albumId,
+      photos.length ? albumId : null,
       caption,
       Date.now(),
+      photos.length ? null : Date.now(),
     ),
     ...photos.map((p, i) =>
       c.env.DB.prepare("INSERT INTO photos (id, post_id, position, width, height, taken_at) VALUES (?, ?, ?, ?, ?, ?)").bind(
@@ -192,8 +239,10 @@ posts.post("/:id/publish", async (c) => {
 posts.patch("/:id", async (c) => {
   const post = await editablePost(c, c.req.param("id"));
   const body = await readJson(c);
-  const caption = text(body.caption, "Caption", 2000, true);
-  const albumId = await albumIdFrom(c, body.albumId);
+  const caption = text(body.caption, "Text", MAX_POST_LENGTH, true);
+  const hasPhotos = await c.env.DB.prepare("SELECT 1 FROM photos WHERE post_id = ? LIMIT 1").bind(post.id).first();
+  if (!hasPhotos && !caption) fail(400, "A post can't be empty.");
+  const albumId = hasPhotos ? await albumIdFrom(c, body.albumId) : null;
   await c.env.DB.prepare("UPDATE posts SET caption = ?, album_id = ? WHERE id = ?").bind(caption, albumId, post.id).run();
   return c.json({ ok: true });
 });
@@ -266,52 +315,7 @@ photos.delete("/:id", async (c) => {
   return c.json({ ok: true });
 });
 
-photos.put("/:id/reaction", async (c) => {
-  const photo = await publishedPhoto(c, c.req.param("id"));
-  const { emoji } = await readJson(c);
-  const userId = c.get("user").id;
-  if (emoji === null) {
-    await c.env.DB.prepare("DELETE FROM reactions WHERE photo_id = ? AND user_id = ?").bind(photo.id, userId).run();
-  } else {
-    if (!REACTIONS.some((e) => e === emoji)) fail(400, "That reaction isn't available.");
-    await c.env.DB.prepare(
-      "INSERT INTO reactions (photo_id, user_id, emoji) VALUES (?, ?, ?) ON CONFLICT (photo_id, user_id) DO UPDATE SET emoji = excluded.emoji",
-    )
-      .bind(photo.id, userId, emoji as string)
-      .run();
-  }
-  return c.json({ ok: true });
-});
-
-type CommentRow = { id: string; body: string; created_at: number; user_id: string; name: string };
-
-photos.get("/:id/comments", async (c) => {
-  const photo = await publishedPhoto(c, c.req.param("id"));
-  const { results } = await c.env.DB.prepare(
-    `SELECT c.id, c.body, c.created_at, c.user_id, u.name FROM comments c JOIN users u ON u.id = c.user_id
-     WHERE c.photo_id = ? ORDER BY c.created_at, c.id`,
-  )
-    .bind(photo.id)
-    .all<CommentRow>();
-  return c.json(results.map((r) => ({ id: r.id, body: r.body, createdAt: r.created_at, author: { id: r.user_id, name: r.name } })));
-});
-
-photos.post("/:id/comments", async (c) => {
-  const photo = await publishedPhoto(c, c.req.param("id"));
-  const body = text((await readJson(c)).body, "Comment", 2000);
-  await c.env.DB.prepare("INSERT INTO comments (id, photo_id, user_id, body, created_at) VALUES (?, ?, ?, ?, ?)")
-    .bind(crypto.randomUUID(), photo.id, c.get("user").id, body, Date.now())
-    .run();
-  return c.json({ ok: true });
-});
-
-export const comments = new Hono<App>();
-
-comments.delete("/:id", async (c) => {
-  const user = c.get("user");
-  const result = await c.env.DB.prepare("DELETE FROM comments WHERE id = ? AND (user_id = ? OR ?)")
-    .bind(c.req.param("id"), user.id, user.role === "admin" ? 1 : 0)
-    .run();
-  if (!result.meta.changes) fail(404, "You can't delete that comment.");
-  return c.json({ ok: true });
-});
+const photoId = async (c: Context<App>) => (await publishedPhoto(c, c.req.param("id") ?? "")).id;
+photos.put("/:id/reaction", async (c) => setReaction(c, "photo", await photoId(c)));
+photos.get("/:id/comments", async (c) => listComments(c, "photo", await photoId(c)));
+photos.post("/:id/comments", async (c) => addComment(c, "photo", await photoId(c)));

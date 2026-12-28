@@ -1,9 +1,9 @@
 import { type FormEvent, useState } from "react";
-import type { Me, Member, SignInLink } from "../../shared/types";
+import type { Member, SignInLink } from "../../shared/types";
 import { APP_NAME } from "../../shared/types";
 import { SIGNED_OUT, api, useLoad } from "../api";
 import { useMe } from "../App";
-import { ConfirmDialog, Dialog, ErrorNote, Loading, useAction } from "../ui";
+import { Avatar, ConfirmDialog, Dialog, ErrorNote, Loading, PersonLink, useAction } from "../ui";
 
 type Issued = SignInLink & { name: string };
 
@@ -32,8 +32,9 @@ export function FamilyPage() {
       <ul className="members">
         {data?.map((m) => (
           <li key={m.id} className={m.active === false ? "removed" : ""}>
-            <div>
-              <strong>{m.name}</strong>
+            <Avatar person={m} />
+            <div className="byline">
+              <PersonLink person={m} />
               {m.email && <span className="muted">{m.email}</span>}
             </div>
             <span className="muted">
@@ -90,7 +91,7 @@ function InviteForm({ onInvited }: { onInvited: (issued: Issued) => void }) {
     });
   };
   return (
-    <form className="panel" onSubmit={invite}>
+    <form className="box" onSubmit={invite}>
       <h2>Invite someone</h2>
       <div className="fields">
         <label>
@@ -111,7 +112,7 @@ function InviteForm({ onInvited }: { onInvited: (issued: Issued) => void }) {
 function LinkDialog({ issued, onClose }: { issued: Issued; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const { error, run } = useAction();
-  const message = `Join our family photos on ${APP_NAME}: ${issued.link}`;
+  const message = `Join our family on ${APP_NAME}: ${issued.link}`;
   return (
     <Dialog title={issued.emailed ? `Invitation sent to ${issued.name}` : `Sign-in link for ${issued.name}`} onClose={onClose}>
       <p>
@@ -150,49 +151,23 @@ function LinkDialog({ issued, onClose }: { issued: Issued; onClose: () => void }
 }
 
 function Account() {
-  const { me, setMe } = useMe();
-  const [name, setName] = useState(me.name);
-  const [saved, setSaved] = useState(false);
+  const { me } = useMe();
   const { busy, error, run } = useAction();
-  const save = (e: FormEvent) => {
-    e.preventDefault();
+  const signOut = () =>
     run(async () => {
-      setMe(await api<Me>("PATCH", "/me", { name }));
-      setSaved(true);
+      await api("POST", "/auth/logout");
+      window.dispatchEvent(new Event(SIGNED_OUT));
     });
-  };
   return (
-    <form className="panel" onSubmit={save}>
-      <h2>You</h2>
-      <p className="muted">Signed in as {me.email}</p>
-      <div className="fields">
-        <label>
-          Your name
-          <input
-            required
-            maxLength={60}
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              setSaved(false);
-            }}
-          />
-        </label>
-        <button disabled={busy || name.trim() === me.name}>{saved ? "Saved" : "Save name"}</button>
-        <button
-          type="button"
-          className="quiet"
-          onClick={() =>
-            run(async () => {
-              await api("POST", "/auth/logout");
-              window.dispatchEvent(new Event(SIGNED_OUT));
-            })
-          }
-        >
+    <section className="box">
+      <h2>Your account</h2>
+      <p>Signed in as {me.email}</p>
+      <ErrorNote message={error} />
+      <div className="buttons">
+        <button type="button" className="plain" disabled={busy} onClick={signOut}>
           Sign out
         </button>
       </div>
-      <ErrorNote message={error} />
-    </form>
+    </section>
   );
 }
