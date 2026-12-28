@@ -1,7 +1,10 @@
 export const APP_NAME = "Hestia";
 export const REACTIONS = ["❤️", "😂", "😮", "👏", "😢"] as const;
 export const MAX_PHOTOS_PER_POST = 30;
+/** Per person, over any 24 hours. Room for a big event, but not for someone's whole camera roll. */
+export const MAX_PHOTOS_PER_DAY = 100;
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+export const MAX_ORIGINAL_BYTES = 30 * 1024 * 1024;
 
 export type Me = { id: string; name: string; email: string; role: "admin" | "member" };
 
@@ -25,7 +28,8 @@ export type Engagement = {
   commentCount: number;
 };
 
-export type Photo = Engagement & { width: number; height: number; takenAt: number | null };
+/** `width` and `height` are the resized copy's. `original` says whether a full-quality copy can be downloaded. */
+export type Photo = Engagement & { width: number; height: number; takenAt: number | null; original: boolean };
 
 /** A post's own reactions and comments are used only when it has no photos. */
 export type Post = Engagement & {

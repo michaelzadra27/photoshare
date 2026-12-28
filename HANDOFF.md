@@ -17,12 +17,12 @@ The project started as "Photoshare". The app, Worker, database and bucket are al
 | Step | Status |
 | --- | --- |
 | R2 turned on | Done |
-| Bucket `hestia-photos` | Believed created; its output was never seen. Check with `npx wrangler r2 bucket list` |
+| Bucket `hestia-photos` | Done |
 | D1 database `hestia` | Done; its id is in `wrangler.jsonc` |
-| Tables on the live database | Created |
+| Tables on the live database | Created, except `0003_originals.sql`, which the next deploy applies |
 | workers.dev subdomain | **Not confirmed. This stopped the last known deploy** |
-| Successful deploy | **Not confirmed** |
-| Real admin account | **Not confirmed.** A placeholder, `you@example.com`, was created by accident and deleted |
+| Successful deploy | **Not yet** (checked 28 December 2026) |
+| Real admin account | **Not yet**; the live database has no users |
 | Email through Resend | Not started; needs a domain |
 
 ## Finish the deploy
@@ -89,13 +89,14 @@ npm run build
 | `shared/types.ts` | Types, limits, and the profile options (fonts, patterns, fields) |
 | `src/pages/` | One file per screen |
 | `src/theme.ts` | Turns a profile's theme into CSS variables; ready-made looks |
-| `src/images.ts` | Resizing photos in the browser |
+| `src/images.ts`, `src/jpeg.ts` | Resizing photos in the browser; removing metadata from originals |
 | `migrations/` | Database schema |
 | `test/api.test.ts` | API tests, mostly about who can see and change what |
 
 ## Decisions to keep in mind
 
-- **Originals aren't stored.** Photos are resized to 2560 px in the browser before upload, which also strips location data. If the family wants originals, change this before people start uploading, because they can't be recovered later.
+- **Originals are stored, without their metadata.** `src/jpeg.ts` removes location and camera details from JPEGs without re-compressing them. Other formats are redrawn as JPEG, capped at 16 megapixels because iPhones can produce blank pictures above that. Pages show the 2560 px copy; the original is only for downloading.
+- **Uploads are capped at 100 photos per person in 24 hours**, on top of 30 per post, so nobody can dump a whole camera roll. Unfinished uploads count. The check is part of the insert in `worker/posts.ts` so simultaneous posts can't get past it.
 - **Photos are never public.** They're served through the Worker after a sign-in check. Don't turn on public access for the bucket.
 - **No custom HTML or CSS on profiles.** It would let one person's page run code in another's browser. Add new fixed options in `shared/types.ts` instead, and validate them in `worker/profiles.ts`.
 - **Text color isn't a profile option.** It's worked out from the box color so pages stay readable.
@@ -124,9 +125,8 @@ The browser walkthroughs used during development were throwaway scripts and aren
 ## What's next
 
 1. Finish the deploy and create the real admin.
-2. Decide about keeping originals.
-3. Try it with one iPhone and one Android before inviting everyone.
-4. Delete the old GitHub branches `claude/family-photo-app` and `claude/hestia-profiles`. Everything in them is on `main`, which is the default branch.
-5. Set up a domain and Resend if you want emails.
+2. Try it with one iPhone and one Android before inviting everyone, including downloading an original.
+3. Delete the old GitHub branches `claude/family-photo-app` and `claude/hestia-profiles`. Everything in them is on `main`, which is the default branch.
+4. Set up a domain and Resend if you want emails.
 
-Ideas that came up but weren't built: notifications, video, birthdays or moods on the home page, full-size downloads.
+Ideas that came up but weren't built: notifications, video, birthdays or moods on the home page.

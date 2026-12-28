@@ -54,6 +54,13 @@ export function PhotoPage() {
         <PostHeading post={post} onChange={(p) => (p ? setPost(p) : navigate("/", { replace: true }))} />
         {post.caption && <p className="caption">{post.caption}</p>}
         {photo.takenAt && <p className="muted">Taken {longDate(photo.takenAt)}</p>}
+        {photo.original && (
+          <p>
+            <a href={photoUrl(photo.id, "original")} download>
+              Download full quality
+            </a>
+          </p>
+        )}
         <Reactions path={`/photos/${photo.id}`} item={photo} onChange={updatePhoto} />
         <section className="box">
           <h2>Comments</h2>

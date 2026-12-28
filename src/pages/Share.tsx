@@ -51,7 +51,7 @@ export function SharePage() {
   const share = async (e: FormEvent) => {
     e.preventDefault();
     setErrors([]);
-    setProgress({ done: 0, total: items.length * 2 });
+    setProgress({ done: 0, total: items.length * 3 });
     try {
       let album = items.length ? albumId : "";
       if (album === NEW_ALBUM) {
@@ -61,6 +61,9 @@ export function SharePage() {
       }
       const signature = JSON.stringify([caption, album, items.map((i) => i.key)]);
       if (draft.current?.signature !== signature) {
+        // Changed since a failed try. Drop the old upload so it doesn't use up the daily limit.
+        if (draft.current) await api("DELETE", `/posts/${draft.current.id}`).catch(() => {});
+        draft.current = undefined;
         const created = await api<{ id: string; photoIds: string[] }>("POST", "/posts", {
           caption,
           albumId: album || null,
@@ -70,7 +73,7 @@ export function SharePage() {
       }
       const { id, photoIds, sent } = draft.current;
       const jobs = items.flatMap(({ photo }, i) =>
-        (["thumb", "large"] as const).map((variant) => ({ path: `/photos/${photoIds[i]}/${variant}`, blob: photo[variant] })),
+        (["thumb", "large", "original"] as const).map((variant) => ({ path: `/photos/${photoIds[i]}/${variant}`, blob: photo[variant] })),
       );
       const waiting = jobs.filter((job) => !sent.has(job.path));
       const worker = async () => {

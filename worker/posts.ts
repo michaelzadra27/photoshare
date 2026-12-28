@@ -1,12 +1,20 @@
 import { type Context, Hono } from "hono";
-import { MAX_FILE_BYTES, MAX_PHOTOS_PER_POST, type Photo, type Post, type PostPage } from "../shared/types";
+import {
+  MAX_FILE_BYTES,
+  MAX_ORIGINAL_BYTES,
+  MAX_PHOTOS_PER_DAY,
+  MAX_PHOTOS_PER_POST,
+  type Photo,
+  type Post,
+  type PostPage,
+} from "../shared/types";
 import { addComment, listComments, setReaction } from "./engagement";
 import type { App, Env } from "./env";
-import { fail, readJson, text } from "./util";
+import { DAY, fail, readJson, text } from "./util";
 
 const PAGE_SIZE = 12;
 const MAX_POST_LENGTH = 5000;
-const VARIANTS = ["large", "thumb"] as const;
+const VARIANTS = ["original", "large", "thumb"] as const;
 type Variant = (typeof VARIANTS)[number];
 
 const photoKey = (id: string, variant: Variant) => `photos/${id}/${variant}.jpg`;
@@ -37,7 +45,7 @@ async function withPhotos(env: Env, rows: PostRow[], viewerId: string): Promise<
   const ids = rows.map((r) => r.id);
   const [photoRows, reactionRows, postReactionRows, postCommentRows] = await env.DB.batch<Record<string, never>>([
     env.DB.prepare(
-      `SELECT ph.id, ph.post_id, ph.width, ph.height, ph.taken_at,
+      `SELECT ph.id, ph.post_id, ph.width, ph.height, ph.taken_at, ph.has_original,
          (SELECT COUNT(*) FROM comments c WHERE c.photo_id = ph.id) AS comment_count
        FROM photos ph WHERE ph.post_id IN ${inPosts} ORDER BY ph.position`,
     ).bind(...ids),
@@ -53,13 +61,14 @@ async function withPhotos(env: Env, rows: PostRow[], viewerId: string): Promise<
 
   const photos = new Map<string, Photo>();
   const byPost = new Map<string, Photo[]>(ids.map((id) => [id, []]));
-  type PhotoRow = { id: string; post_id: string; width: number; height: number; taken_at: number | null; comment_count: number };
+  type PhotoRow = { id: string; post_id: string; width: number; height: number; taken_at: number | null; has_original: number; comment_count: number };
   for (const r of photoRows.results as unknown as PhotoRow[]) {
     const photo: Photo = {
       id: r.id,
       width: r.width,
       height: r.height,
       takenAt: r.taken_at,
+      original: r.has_original === 1,
       reactions: {},
       myReaction: null,
       commentCount: r.comment_count,
@@ -136,6 +145,9 @@ async function albumIdFrom(c: Context<App>, value: unknown): Promise<string | nu
   return album.id;
 }
 
+/** Includes unfinished uploads, so they can't be used to get around the limit. */
+const RECENT_PHOTOS = "SELECT COUNT(*) FROM photos ph JOIN posts p ON p.id = ph.post_id WHERE p.user_id = ? AND p.created_at > ?";
+
 export const posts = new Hono<App>();
 
 posts.get("/", async (c) => {
@@ -197,26 +209,45 @@ posts.post("/", async (c) => {
     height: size(p?.height),
     takenAt: Number.isSafeInteger(p?.takenAt) ? (p.takenAt as number) : null,
   }));
-  await c.env.DB.batch([
-    c.env.DB.prepare("INSERT INTO posts (id, user_id, album_id, caption, created_at, published_at) VALUES (?, ?, ?, ?, ?, ?)").bind(
+  const userId = c.get("user").id;
+  const now = Date.now();
+  // The limit is checked as part of the insert, so posts sent at the same moment can't slip past it together.
+  const [created] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO posts (id, user_id, album_id, caption, created_at, published_at)
+       SELECT ?, ?, ?, ?, ?, ? WHERE ? = 0 OR (${RECENT_PHOTOS}) + ? <= ?`,
+    ).bind(
       postId,
-      c.get("user").id,
+      userId,
       photos.length ? albumId : null,
       caption,
-      Date.now(),
-      photos.length ? null : Date.now(),
+      now,
+      photos.length ? null : now,
+      photos.length,
+      userId,
+      now - DAY,
+      photos.length,
+      MAX_PHOTOS_PER_DAY,
     ),
     ...photos.map((p, i) =>
-      c.env.DB.prepare("INSERT INTO photos (id, post_id, position, width, height, taken_at) VALUES (?, ?, ?, ?, ?, ?)").bind(
+      c.env.DB.prepare("INSERT INTO photos (id, post_id, position, width, height, taken_at) SELECT ?, id, ?, ?, ?, ? FROM posts WHERE id = ?").bind(
         p.id,
-        postId,
         i,
         p.width,
         p.height,
         p.takenAt,
+        postId,
       ),
     ),
   ]);
+  if (!created.meta.changes) {
+    const used = (await c.env.DB.prepare(`SELECT (${RECENT_PHOTOS}) AS n`).bind(userId, now - DAY).first<number>("n")) ?? 0;
+    const left = Math.max(0, MAX_PHOTOS_PER_DAY - used);
+    fail(
+      429,
+      `You can share up to ${MAX_PHOTOS_PER_DAY} photos in 24 hours. ${left ? `You have ${left} left for now, so share the rest tomorrow.` : "Please share these tomorrow."}`,
+    );
+  }
   return c.json({ id: postId, photoIds: photos.map((p) => p.id) });
 });
 
@@ -224,7 +255,7 @@ posts.post("/:id/publish", async (c) => {
   const id = c.req.param("id");
   const result = await c.env.DB.prepare(
     `UPDATE posts SET published_at = ? WHERE id = ? AND user_id = ? AND published_at IS NULL
-     AND NOT EXISTS (SELECT 1 FROM photos WHERE post_id = posts.id AND (has_large = 0 OR has_thumb = 0))`,
+     AND NOT EXISTS (SELECT 1 FROM photos WHERE post_id = posts.id AND (has_original = 0 OR has_large = 0 OR has_thumb = 0))`,
   )
     .bind(Date.now(), id, c.get("user").id)
     .run();
@@ -266,12 +297,12 @@ export const photos = new Hono<App>();
 
 const variantFrom = (value: string): Variant => VARIANTS.find((v) => v === value) ?? fail(404, "Not found.");
 
-photos.put("/:id/:variant{large|thumb}", async (c) => {
+photos.put("/:id/:variant{original|large|thumb}", async (c) => {
   const id = c.req.param("id");
   const variant = variantFrom(c.req.param("variant"));
   const length = Number(c.req.header("content-length"));
   if (!length || !c.req.raw.body) fail(411, "The photo was empty.");
-  if (length > MAX_FILE_BYTES) fail(413, "That photo is too large.");
+  if (length > (variant === "original" ? MAX_ORIGINAL_BYTES : MAX_FILE_BYTES)) fail(413, "That photo is too large.");
   const pending = await c.env.DB.prepare(
     "SELECT ph.id FROM photos ph JOIN posts p ON p.id = ph.post_id WHERE ph.id = ? AND p.user_id = ? AND p.published_at IS NULL",
   )
@@ -283,16 +314,18 @@ photos.put("/:id/:variant{large|thumb}", async (c) => {
   return c.json({ ok: true });
 });
 
-photos.get("/:id/:variant{large|thumb}", async (c) => {
+photos.get("/:id/:variant{original|large|thumb}", async (c) => {
   const id = c.req.param("id");
+  const variant = variantFrom(c.req.param("variant"));
   await publishedPhoto(c, id);
-  const object = await c.env.PHOTOS.get(photoKey(id, variantFrom(c.req.param("variant"))));
+  const object = await c.env.PHOTOS.get(photoKey(id, variant));
   if (!object) fail(404, "That photo is gone.");
   return new Response(object.body, {
     headers: {
       "Content-Type": "image/jpeg", // never trust the uploaded type
       "Content-Length": String(object.size),
       "Cache-Control": "private, max-age=31536000, immutable",
+      ...(variant === "original" && { "Content-Disposition": `attachment; filename="hestia-${id}.jpg"` }),
     },
   });
 });

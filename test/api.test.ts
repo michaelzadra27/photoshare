@@ -49,7 +49,7 @@ async function share(as: string, count = 1, extra = {}) {
   const photos = Array.from({ length: count }, () => ({ width: 40, height: 30, takenAt: null }));
   const draft = await json(call("POST", "/posts", { as, body: { caption: "Hi", albumId: null, photos, ...extra } }));
   for (const id of draft.photoIds) {
-    for (const v of ["large", "thumb"]) expect((await call("PUT", `/photos/${id}/${v}`, { as, raw: PIXELS })).status).toBe(200);
+    for (const v of ["original", "large", "thumb"]) expect((await call("PUT", `/photos/${id}/${v}`, { as, raw: PIXELS })).status).toBe(200);
   }
   expect((await call("POST", `/posts/${draft.id}/publish`, { as })).status).toBe(200);
   return draft as { id: string; photoIds: string[] };
@@ -74,7 +74,7 @@ test("strangers can't see or do anything", async () => {
   const album = await json(call("POST", "/albums", { as: ann, body: { title: "Beach" } }));
   for (const [method, path] of [
     ["GET", "/me"], ["GET", "/posts"], ["GET", "/albums"], ["GET", `/albums/${album.id}`], ["GET", "/members"], ["POST", "/members"],
-    ["GET", `/photos/${photoIds[0]}`], ["GET", `/photos/${photoIds[0]}/large`], ["GET", `/photos/${photoIds[0]}/thumb`],
+    ["GET", `/photos/${photoIds[0]}`], ["GET", `/photos/${photoIds[0]}/large`], ["GET", `/photos/${photoIds[0]}/thumb`], ["GET", `/photos/${photoIds[0]}/original`],
     ["GET", `/photos/${photoIds[0]}/comments`], ["DELETE", `/posts/${id}`], ["POST", "/posts"],
   ]) {
     expect((await call(method, path)).status, `${method} ${path}`).toBe(401);
@@ -166,6 +166,8 @@ test("photos stay hidden until every file is uploaded", async () => {
   expect((await call("GET", `/photos/${photo}/large`, { as: bob })).status).toBe(404);
   expect((await json(call("GET", "/posts", { as: bob }))).posts).toEqual([]);
   await call("PUT", `/photos/${photo}/thumb`, { as: ann, raw: PIXELS });
+  expect((await call("POST", `/posts/${draft.id}/publish`, { as: ann })).status).toBe(409);
+  await call("PUT", `/photos/${photo}/original`, { as: ann, raw: PIXELS });
   expect((await call("POST", `/posts/${draft.id}/publish`, { as: ann })).status).toBe(200);
   expect((await call("POST", `/posts/${draft.id}/publish`, { as: ann })).status).toBe(200);
   const file = await call("GET", `/photos/${photo}/large`, { as: bob });
@@ -174,6 +176,33 @@ test("photos stay hidden until every file is uploaded", async () => {
   expect(file.headers.get("cache-control")).toContain("private");
   // Published photos can't be swapped out.
   expect((await call("PUT", `/photos/${photo}/large`, { as: ann, raw: PIXELS })).status).toBe(404);
+});
+
+test("family members can download the original", async () => {
+  const { photoIds: [photo] } = await share(ann);
+  expect((await json(call("GET", `/photos/${photo}`, { as: bob }))).photos[0].original).toBe(true);
+  const file = await call("GET", `/photos/${photo}/original`, { as: bob });
+  expect(new Uint8Array(await file.arrayBuffer())).toEqual(PIXELS);
+  expect(file.headers.get("content-disposition")).toContain("attachment");
+});
+
+test("each person can share 100 photos in 24 hours, counting unfinished uploads", async () => {
+  const start = (as: string, count: number) =>
+    call("POST", "/posts", { as, body: { photos: Array.from({ length: count }, () => ({ width: 4, height: 3 })) } });
+  expect((await start(ann, 31)).status).toBe(400);
+  for (let i = 0; i < 3; i++) expect((await start(ann, 30)).status).toBe(200);
+  const over = await start(ann, 11);
+  expect(over.status).toBe(429);
+  expect((await json(over)).error).toContain("You have 10 left");
+  // Sent together, only one of these fits.
+  const together = await Promise.all([start(ann, 10), start(ann, 10)]);
+  expect(together.map((r) => r.status).sort()).toEqual([200, 429]);
+  expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM photos").first("n")).toBe(100);
+
+  expect((await call("POST", "/posts", { as: ann, body: { caption: "Just words", photos: [] } })).status).toBe(200);
+  expect((await start(bob, 15)).status).toBe(200);
+  await env.DB.prepare("UPDATE posts SET created_at = created_at - ?").bind(DAY).run();
+  expect((await start(ann, 30)).status).toBe(200);
 });
 
 test("reactions and comments", async () => {
@@ -205,7 +234,7 @@ test("only the author or an admin can edit or delete, and deleting removes the f
   expect((await call("DELETE", `/photos/${first}`, { as: bob })).status).toBe(403);
   expect((await call("PATCH", `/posts/${post.id}`, { as: ann, body: { caption: "New" } })).status).toBe(200);
   expect((await call("DELETE", `/photos/${first}`, { as: ann })).status).toBe(200);
-  expect(await env.PHOTOS.head(`photos/${first}/large.jpg`)).toBeNull();
+  for (const v of ["original", "large", "thumb"]) expect(await env.PHOTOS.head(`photos/${first}/${v}.jpg`)).toBeNull();
   const { posts } = await json(call("GET", "/posts", { as: bob }));
   expect(posts[0].caption).toBe("New");
   expect(posts[0].photos.map((p: any) => p.id)).toEqual([second]);

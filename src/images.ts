@@ -1,9 +1,13 @@
 import exifr from "exifr";
+import { MAX_ORIGINAL_BYTES } from "../shared/types";
+import { cleanJpeg } from "./jpeg";
 
-export type PreparedPhoto = { large: Blob; thumb: Blob; width: number; height: number; takenAt: number | null };
+export type PreparedPhoto = { original: Blob; large: Blob; thumb: Blob; width: number; height: number; takenAt: number | null };
 
 const LARGE_EDGE = 2560;
 const THUMB_EDGE = 800;
+/** iPhones can silently produce a blank picture above about 16.7 million pixels. */
+const MAX_REDRAWN_PIXELS = 16_000_000;
 
 async function decode(file: File): Promise<HTMLImageElement> {
   const image = new Image();
@@ -38,20 +42,32 @@ async function resize(image: HTMLImageElement, maxEdge: number, quality: number)
   return { blob, ...size };
 }
 
-/** Redrawing the photo also drops its metadata, including where it was taken. */
+/** JPEGs keep their exact picture. Anything else, such as HEIC, becomes a high-quality JPEG so everyone can open it. */
+async function fullQuality(file: File, image: HTMLImageElement, orientation: number, taken: Date | null): Promise<Blob> {
+  const clean = await cleanJpeg(file, orientation, taken);
+  if (clean && clean.size <= MAX_ORIGINAL_BYTES) return clean;
+  const { naturalWidth: width, naturalHeight: height } = image;
+  const edge = Math.max(width, height) * Math.min(1, Math.sqrt(MAX_REDRAWN_PIXELS / (width * height)));
+  return (await resize(image, edge, 0.95)).blob;
+}
+
+/** No copy keeps the photo's location: redrawing drops it, and `cleanJpeg` removes it from originals. */
 export async function preparePhoto(file: File): Promise<PreparedPhoto> {
-  const exif = await exifr.parse(file, ["DateTimeOriginal"]).catch(() => null);
-  const taken = exif?.DateTimeOriginal instanceof Date ? exif.DateTimeOriginal.getTime() : NaN;
+  const exif = await exifr.parse(file, { pick: ["DateTimeOriginal", "Orientation"], translateValues: false }).catch(() => null);
+  const date: unknown = exif?.DateTimeOriginal;
+  const taken = date instanceof Date && Number.isFinite(date.getTime()) ? date : null;
+  const orientation = exif?.Orientation >= 1 && exif?.Orientation <= 8 ? exif.Orientation : 1;
   const image = await decode(file);
   try {
     const large = await resize(image, LARGE_EDGE, 0.86);
     const thumb = await resize(image, THUMB_EDGE, 0.8);
     return {
+      original: await fullQuality(file, image, orientation, taken),
       large: large.blob,
       thumb: thumb.blob,
       width: large.width,
       height: large.height,
-      takenAt: Number.isFinite(taken) ? taken : null,
+      takenAt: taken?.getTime() ?? null,
     };
   } finally {
     URL.revokeObjectURL(image.src);

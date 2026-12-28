@@ -14,7 +14,9 @@ One Cloudflare Worker serves the React app (`src/`) and the API (`worker/`). Dat
 
 Profiles are customized with fixed options, not custom HTML or CSS, so nobody's page can run code in someone else's browser. Text color is worked out from the chosen colors to stay readable.
 
-Photos are resized on the sender's device to at most 2560 px, plus a thumbnail. This removes location and other metadata. **Full-size originals are not stored, so this is not a photo backup.**
+Each photo is stored three ways: a full-quality original to download, a copy of at most 2560 px for viewing, and a thumbnail. Location and camera details are removed on the sender's device before anything is uploaded. JPEG originals keep their exact picture; other formats, such as HEIC, become high-quality JPEGs of up to 16 megapixels.
+
+Each person can share 30 photos per post and 100 in any 24 hours. Change `MAX_PHOTOS_PER_POST` and `MAX_PHOTOS_PER_DAY` in `shared/types.ts` to adjust this.
 
 ## Run it on your computer
 
