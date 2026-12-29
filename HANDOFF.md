@@ -19,24 +19,22 @@ The project started as "Photoshare". The app, Worker, database and bucket are al
 | R2 turned on | Done |
 | Bucket `hestia-photos` | Done |
 | D1 database `hestia` | Done; its id is in `wrangler.jsonc` |
-| Tables on the live database | Created, except `0003_originals.sql`, which the next deploy applies |
-| workers.dev subdomain | **Not confirmed. This stopped the last known deploy** |
-| Successful deploy | **Not yet** (checked 28 December 2026) |
-| Real admin account | **Not yet**; the live database has no users |
+| Tables on the live database | Created, up to `0003_originals.sql` |
+| workers.dev subdomain | Done: `apphestia` |
+| Successful deploy | Done 28 December 2026, at https://hestia.apphestia.workers.dev |
+| Real admin account | Done 28 December 2026 |
 | Email through Resend | Not started; needs a domain |
 
-## Finish the deploy
-
-Use Command Prompt or PowerShell, not Git Bash. In Git Bash, Wrangler can't ask questions and answers "no" for you, which is why registering the subdomain failed.
+## Deploying changes
 
 ```bash
 npm run deploy
 ```
 
-Answer `y` to registering a workers.dev subdomain and pick a name. Then, with your real details:
+To make someone an admin, or get back in if you're locked out:
 
 ```bash
-npm run make-admin -- YOUR-EMAIL "YOUR NAME" https://YOUR-ADDRESS
+npm run make-admin -- YOUR-EMAIL "YOUR NAME" https://hestia.apphestia.workers.dev
 ```
 
 The link it prints signs in whoever opens it first. Keep it out of screenshots and chats. Run the command again any time you need a new one.
@@ -109,7 +107,7 @@ npm run build
 ## Watch out for
 
 - `@cloudflare/vite-plugin` is on version 1 deliberately. Version 2 ignores `wrangler.jsonc`.
-- Once a migration has run on the live database, add a new file instead of editing it. `0001` and `0002` have both run.
+- Once a migration has run on the live database, add a new file instead of editing it. `0001` to `0003` have all run.
 - In `src/App.tsx`, the scroll effect needs its braces. Newer Chrome returns a promise from `scrollTo`, and React crashed trying to use it as cleanup.
 - Route order in `worker/posts.ts` matters: `/:id/:variant` is limited to `large|thumb` so it doesn't swallow `/:id/reaction`.
 - Some profile fonts, such as Comic Sans, aren't on every phone and will fall back to something similar.
@@ -117,16 +115,15 @@ npm run build
 ## Not tested
 
 - Real iPhones and Android phones, including HEIC photos and adding to the home screen
-- The live Cloudflare deployment
+- Downloading originals from the live site (signing in and sharing a photo both work there)
 - Real email delivery
 
 The browser walkthroughs used during development were throwaway scripts and aren't in the repo. Only the API has automated tests.
 
 ## What's next
 
-1. Finish the deploy and create the real admin.
-2. Try it with one iPhone and one Android before inviting everyone, including downloading an original.
-3. Delete the old GitHub branches `claude/family-photo-app` and `claude/hestia-profiles`. Everything in them is on `main`, which is the default branch.
-4. Set up a domain and Resend if you want emails.
+1. Try it with one iPhone and one Android before inviting everyone, including downloading an original.
+2. Delete the old GitHub branches `claude/family-photo-app` and `claude/hestia-profiles`. Everything in them is on `main`, which is the default branch.
+3. Set up a domain and Resend if you want emails.
 
 Ideas that came up but weren't built: notifications, video, birthdays or moods on the home page.
