@@ -1,6 +1,7 @@
 import { type Context, Hono } from "hono";
 import { type Comment, REACTIONS } from "../shared/types";
 import type { App } from "./env";
+import { notify } from "./notifications";
 import { fail, readJson, text } from "./util";
 
 // Callers check that the photo, post or profile exists first.
@@ -44,11 +45,23 @@ export async function listComments(c: Context<App>, target: Target, id: string) 
   );
 }
 
+/** Whose photo, post or profile it is. */
+async function ownerOf(c: Context<App>, target: Target, id: string) {
+  if (target === "profile") return id;
+  const sql =
+    target === "post"
+      ? "SELECT user_id FROM posts WHERE id = ?"
+      : "SELECT p.user_id FROM posts p JOIN photos ph ON ph.post_id = p.id WHERE ph.id = ?";
+  return c.env.DB.prepare(sql).bind(id).first<string>("user_id");
+}
+
 export async function addComment(c: Context<App>, target: Target, id: string) {
   const body = text((await readJson(c)).body, "Comment", 2000);
   await c.env.DB.prepare(`INSERT INTO comments (id, ${target}_id, user_id, body, created_at) VALUES (?, ?, ?, ?, ?)`)
     .bind(crypto.randomUUID(), id, c.get("user").id, body, Date.now())
     .run();
+  const owner = await ownerOf(c, target, id);
+  if (owner) notify(c, "comments", owner, { title: `${c.get("user").name} commented on your ${target}`, body, path: `/${target}/${id}` });
   return c.json({ ok: true });
 }
 

@@ -4,6 +4,7 @@ import type { Post, PostPage } from "../../shared/types";
 import { api, messageOf } from "../api";
 import { PostCard } from "../PostCard";
 import { ErrorNote, Loading } from "../ui";
+import { NotificationsPrompt } from "./Notifications";
 
 export function PostList({ album, author, empty }: { album?: string; author?: string; empty: React.ReactNode }) {
   const [posts, setPosts] = useState<Post[]>();
@@ -69,6 +70,7 @@ export function FeedPage() {
   return (
     <>
       <h1 className="sr-only">Latest posts</h1>
+      <NotificationsPrompt />
       <PostList
         empty={
           <>

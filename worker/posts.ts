@@ -10,6 +10,7 @@ import {
 } from "../shared/types";
 import { addComment, listComments, setReaction } from "./engagement";
 import type { App, Env } from "./env";
+import { notify } from "./notifications";
 import { DAY, fail, readJson, text } from "./util";
 
 const PAGE_SIZE = 12;
@@ -248,6 +249,7 @@ posts.post("/", async (c) => {
       `You can share up to ${MAX_PHOTOS_PER_DAY} photos in 24 hours. ${left ? `You have ${left} left for now, so share the rest tomorrow.` : "Please share these tomorrow."}`,
     );
   }
+  if (!photos.length) notify(c, "posts", "everyone", { title: `${c.get("user").name} posted`, body: caption, path: `/post/${postId}` });
   return c.json({ id: postId, photoIds: photos.map((p) => p.id) });
 });
 
@@ -263,6 +265,14 @@ posts.post("/:id/publish", async (c) => {
     const post = await editablePost(c, id);
     // A retry after a lost response is fine.
     if (post.published_at === null) fail(409, "Some photos haven't finished uploading.");
+    return c.json({ ok: true });
+  }
+  const post = await c.env.DB.prepare("SELECT caption, (SELECT COUNT(*) FROM photos WHERE post_id = posts.id) AS n FROM posts WHERE id = ?")
+    .bind(id)
+    .first<{ caption: string; n: number }>();
+  if (post) {
+    const what = post.n === 1 ? "a photo" : `${post.n} photos`;
+    notify(c, "posts", "everyone", { title: `${c.get("user").name} shared ${what}`, body: post.caption, path: `/post/${id}` });
   }
   return c.json({ ok: true });
 });

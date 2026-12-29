@@ -212,3 +212,10 @@ dialog { border: 1px solid var(--field-line); padding: 0; width: min(460px, calc
 dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .dialog-body { padding: 0 16px 16px; display: grid; gap: 14px; overflow-wrap: anywhere; }
 .dialog-body > h2 { background: var(--bar); color: var(--on-bar); margin: 0 -16px; padding: 9px 16px; }
+
+/* Notifications */
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: normal; cursor: pointer; }
+.check input { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: var(--link); }
+.steps { list-style: decimal; padding-left: 1.4em; display: grid; gap: 12px; }
+.steps button { display: flex; margin-top: 8px; }
+.big-code { font-size: 1.25rem; white-space: nowrap; }

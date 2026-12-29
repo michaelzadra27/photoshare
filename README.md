@@ -6,6 +6,7 @@ A private social site for one family. Only people an admin invites can get in.
 - **Albums:** anyone in the family can add to them
 - **Profiles:** each person gets a page with a picture, headline, mood, song, details, interests, a Top 8 and comments. They choose its colors, pattern or background picture, font and layout.
 - Sign in with an emailed link or code, with no passwords
+- **Notifications** for new posts and for comments on your own things, each of which can be turned off
 - Works in any browser and can be added to a phone's home screen
 
 ## How it works
@@ -96,6 +97,12 @@ Until email is set up, inviting someone gives you a link and code to text them. 
 
 - **iPhone:** open the app in Safari, tap Share, then Add to Home Screen. The first time you open it from there, sign in with the 8-digit code, because emailed links open in Safari instead.
 - **Android:** open the app in Chrome, then choose Add to Home screen from the menu.
+
+To sign in on a second device, go to Family, then "Sign in on another device", for a code that lasts 15 minutes.
+
+## Notifications
+
+Each person turns them on per device from the Home page, or from Family, then Notifications. iPhones and iPads need iOS 16.4 or later and only allow them in the home screen app; the app shows people how to set that up. There is nothing to configure: the keys are created on first use.
 
 ## Tests
 

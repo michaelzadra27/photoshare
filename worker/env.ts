@@ -8,4 +8,4 @@ export type Env = {
 
 export type User = { id: string; email: string; name: string; role: "admin" | "member" };
 
-export type App = { Bindings: Env; Variables: { user: User } };
+export type App = { Bindings: Env; Variables: { user: User; sessionHash: string } };

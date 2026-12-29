@@ -42,6 +42,9 @@ export type Post = Engagement & {
 
 export type PostPage = { posts: Post[]; nextCursor: string | null };
 
+/** `publicKey` is what browsers need to subscribe. The rest is what the person wants to hear about. */
+export type NotificationSettings = { publicKey: string; posts: boolean; comments: boolean };
+
 export type Comment = {
   id: string;
   body: string;

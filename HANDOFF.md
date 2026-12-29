@@ -19,7 +19,7 @@ The project started as "Photoshare". The app, Worker, database and bucket are al
 | R2 turned on | Done |
 | Bucket `hestia-photos` | Done |
 | D1 database `hestia` | Done; its id is in `wrangler.jsonc` |
-| Tables on the live database | Created, up to `0003_originals.sql` |
+| Tables on the live database | Created, up to `0004_notifications.sql` |
 | workers.dev subdomain | Done: `apphestia` |
 | Successful deploy | Done 28 December 2026, at https://hestia.apphestia.workers.dev |
 | Real admin account | Done 28 December 2026 |
@@ -83,6 +83,8 @@ npm run build
 | `worker/posts.ts` | Posts, uploads, serving photos |
 | `worker/engagement.ts` | Reactions and comments, for photos, posts and profiles |
 | `worker/profiles.ts` | Profiles and their validation |
+| `worker/notifications.ts`, `worker/webpush.ts` | Who gets notified, and devices; the Web Push encryption and signing |
+| `public/sw.js`, `src/push.ts` | Showing notifications; turning them on and off in the browser |
 | `worker/albums.ts`, `worker/email.ts` | Albums; Resend emails |
 | `shared/types.ts` | Types, limits, and the profile options (fonts, patterns, fields) |
 | `src/pages/` | One file per screen |
@@ -102,14 +104,19 @@ npm run build
 - **Reactions and comments** belong to each photo, or to the post itself when it has no photos.
 - **Emails contain a link and a code** because an iPhone home-screen app doesn't share sign-in with Safari, where links open.
 - **The welcome page needs a tap** so email scanners that open links don't use them up.
+- **Notifications** go to everyone for a new post, and only to the owner for a comment. Reactions send none, to keep it quiet.
+- **A device's notifications belong to its sign-in**, so signing out or being removed ends them.
+- **The push keys live in the `push_keys` table.** Deleting them silently ends notifications for everyone until each person turns them on again.
+- **Only known push services are accepted** (`PUSH_HOSTS`), so nobody can make the Worker call other addresses.
 - **Removing someone** ends their access but keeps their posts. Inviting them again restores them.
 
 ## Watch out for
 
 - `@cloudflare/vite-plugin` is on version 1 deliberately. Version 2 ignores `wrangler.jsonc`.
-- Once a migration has run on the live database, add a new file instead of editing it. `0001` to `0003` have all run.
+- Once a migration has run on the live database, add a new file instead of editing it. `0001` to `0004` have all run.
 - In `src/App.tsx`, the scroll effect needs its braces. Newer Chrome returns a promise from `scrollTo`, and React crashed trying to use it as cleanup.
 - Route order in `worker/posts.ts` matters: `/:id/:variant` is limited to `large|thumb` so it doesn't swallow `/:id/reaction`.
+- Notifications reach at most 40 devices per post, because the free plan allows 50 outgoing requests per run. A larger family needs a queue or the paid plan.
 - Some profile fonts, such as Comic Sans, aren't on every phone and will fall back to something similar.
 
 ## Not tested
@@ -117,6 +124,7 @@ npm run build
 - Real iPhones and Android phones, including HEIC photos and adding to the home screen
 - Downloading originals from the live site (signing in and sharing a photo both work there)
 - Real email delivery
+- Notifications on real iPhones and Android phones (a real one arrived in desktop Chrome)
 
 The browser walkthroughs used during development were throwaway scripts and aren't in the repo. Only the API has automated tests.
 
@@ -126,4 +134,4 @@ The browser walkthroughs used during development were throwaway scripts and aren
 2. Delete the old GitHub branches `claude/family-photo-app` and `claude/hestia-profiles`. Everything in them is on `main`, which is the default branch.
 3. Set up a domain and Resend if you want emails.
 
-Ideas that came up but weren't built: notifications, video, birthdays or moods on the home page.
+Ideas that came up but weren't built: video, birthdays or moods on the home page.

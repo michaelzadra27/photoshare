@@ -1,9 +1,10 @@
 import { applyD1Migrations, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env as testEnv } from "cloudflare:workers";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createSignIn } from "../worker/auth";
 import type { Env } from "../worker/env";
 import worker, { cleanUp } from "../worker/index";
+import { toBase64Url } from "../worker/webpush";
 
 const env = testEnv as unknown as Env & { MIGRATIONS: Parameters<typeof applyD1Migrations>[1] };
 const ORIGIN = "https://family.test";
@@ -76,6 +77,7 @@ test("strangers can't see or do anything", async () => {
     ["GET", "/me"], ["GET", "/posts"], ["GET", "/albums"], ["GET", `/albums/${album.id}`], ["GET", "/members"], ["POST", "/members"],
     ["GET", `/photos/${photoIds[0]}`], ["GET", `/photos/${photoIds[0]}/large`], ["GET", `/photos/${photoIds[0]}/thumb`], ["GET", `/photos/${photoIds[0]}/original`],
     ["GET", `/photos/${photoIds[0]}/comments`], ["DELETE", `/posts/${id}`], ["POST", "/posts"],
+    ["GET", "/notifications"], ["PUT", "/notifications/device"], ["POST", "/auth/my-code"],
   ]) {
     expect((await call(method, path)).status, `${method} ${path}`).toBe(401);
     expect((await call(method, path, { as: "session=made-up" })).status, `${method} ${path}`).toBe(401);
@@ -344,4 +346,130 @@ test("profile comments can be deleted by the writer or the profile's owner, but 
   expect((await call("DELETE", `/comments/${first}`, { as: carol })).status).toBe(404);
   expect((await call("DELETE", `/comments/${first}`, { as: ann })).status).toBe(200);
   expect((await call("DELETE", `/comments/${await leave()}`, { as: bob })).status).toBe(200);
+});
+
+test("anyone signed in can get a code for their own next device", async () => {
+  const { code } = await json(call("POST", "/auth/my-code", { as: bob }));
+  const res = await call("POST", "/auth/code", { body: { email: "bob@family.test", code } });
+  expect((await json(call("GET", "/me", { as: cookieOf(res) }))).name).toBe("bob");
+  expect((await call("POST", "/auth/code", { body: { email: "bob@family.test", code } })).status).toBe(400);
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+/** Stands in for the push services, and reads messages the way a phone would. */
+function fakePushService(status = 201) {
+  const received: { device: string; title: string; body: string; path: string }[] = [];
+  const devices = new Map<string, { keys: CryptoKeyPair; publicKey: Uint8Array; auth: Uint8Array }>();
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    const { keys, publicKey, auth } = devices.get(String(url))!;
+    const sealed = init!.body as Uint8Array;
+    const theirPublic = sealed.slice(21, 86);
+    const theirs = await crypto.subtle.importKey("raw", theirPublic, { name: "ECDH", namedCurve: "P-256" }, false, []);
+    const hkdf = async (salt: Uint8Array, secret: ArrayBuffer | Uint8Array, info: (string | Uint8Array)[], length: number) => {
+      const key = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]);
+      const bytes = new Uint8Array(await new Blob(info).arrayBuffer());
+      return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info: bytes }, key, length * 8));
+    };
+    const shared = await crypto.subtle.deriveBits({ name: "ECDH", public: theirs } as any, keys.privateKey, 256);
+    const secret = await hkdf(auth, shared, ["WebPush: info\0", publicKey, theirPublic], 32);
+    const key = await hkdf(sealed.slice(0, 16), secret, ["Content-Encoding: aes128gcm\0"], 16);
+    const iv = await hkdf(sealed.slice(0, 16), secret, ["Content-Encoding: nonce\0"], 12);
+    const aes = await crypto.subtle.importKey("raw", key, "AES-GCM", false, ["decrypt"]);
+    const plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, aes, sealed.slice(86)));
+    received.push({ device: String(url).split("/").at(-1)!, ...JSON.parse(new TextDecoder().decode(plain.slice(0, -1))) });
+    return new Response(null, { status });
+  });
+  const add = async (as: string, name: string, extra = {}) => {
+    const keys = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
+    const publicKey = new Uint8Array((await crypto.subtle.exportKey("raw", keys.publicKey)) as ArrayBuffer);
+    const auth = crypto.getRandomValues(new Uint8Array(16));
+    const endpoint = `https://web.push.apple.com/${name}`;
+    devices.set(endpoint, { keys, publicKey, auth });
+    const body = { endpoint, keys: { p256dh: toBase64Url(publicKey), auth: toBase64Url(auth) }, ...extra };
+    expect((await call("PUT", "/notifications/device", { as, body })).status).toBe(200);
+    return body;
+  };
+  return { add, take: () => received.splice(0).sort((a, b) => a.device.localeCompare(b.device)) };
+}
+
+test("a new post notifies everyone else once, and comments notify only the owner", async () => {
+  const push = fakePushService();
+  await push.add(ann, "ann-phone", { isNew: true });
+  expect(push.take()).toMatchObject([{ device: "ann-phone", title: "Notifications are on" }]);
+  await push.add(bob, "bob-phone");
+  await push.add(bob, "bob-laptop");
+  await push.add(admin, "admin-phone");
+  expect(push.take()).toEqual([]);
+
+  const post = await share(ann, 3);
+  const message = { title: "ann shared 3 photos", body: "Hi", path: `/post/${post.id}` };
+  expect(push.take()).toEqual(["admin-phone", "bob-laptop", "bob-phone"].map((device) => ({ device, ...message })));
+  await call("POST", `/posts/${post.id}/publish`, { as: ann }); // a retry
+  expect(push.take()).toEqual([]);
+
+  const photo = post.photoIds[0];
+  await call("PUT", `/photos/${photo}/reaction`, { as: bob, body: { emoji: "👏" } });
+  await call("POST", `/photos/${photo}/comments`, { as: ann, body: { body: "My own" } });
+  expect(push.take()).toEqual([]);
+  await call("POST", `/photos/${photo}/comments`, { as: bob, body: { body: "Lovely" } });
+  expect(push.take()).toEqual([{ device: "ann-phone", title: "bob commented on your photo", body: "Lovely", path: `/photo/${photo}` }]);
+  await call("POST", `/profiles/${bobId}/comments`, { as: ann, body: { body: "Nice" } });
+  expect(push.take()).toMatchObject([{ device: "bob-laptop", path: `/profile/${bobId}` }, { device: "bob-phone" }]);
+
+  const { id } = await json(call("POST", "/posts", { as: bob, body: { caption: "👋".repeat(1500), photos: [] } }));
+  const [toAdmin] = push.take();
+  expect(toAdmin).toMatchObject({ title: "bob posted", body: "👋".repeat(200), path: `/post/${id}` });
+});
+
+test("notifications respect each person's choices and stop when they sign out or are removed", async () => {
+  const push = fakePushService();
+  await push.add(ann, "ann-phone");
+  await push.add(bob, "bob-phone");
+  const say = (as: string) => call("POST", "/posts", { as, body: { caption: "Hello", photos: [] } });
+  expect(await json(call("GET", "/notifications", { as: bob }))).toMatchObject({ posts: true, comments: true });
+  expect((await call("PUT", "/notifications", { as: bob, body: { posts: false, comments: true } })).status).toBe(200);
+  await say(admin);
+  expect(push.take().map((m) => m.device)).toEqual(["ann-phone"]);
+  await call("POST", `/profiles/${bobId}/comments`, { as: ann, body: { body: "Hi" } });
+  expect(push.take().map((m) => m.device)).toEqual(["bob-phone"]);
+
+  await call("POST", "/auth/logout", { as: ann });
+  await call("PUT", "/notifications", { as: bob, body: { posts: true, comments: true } });
+  await say(admin);
+  expect(push.take().map((m) => m.device)).toEqual(["bob-phone"]);
+  await call("DELETE", `/members/${bobId}`, { as: admin });
+  await say(admin);
+  expect(push.take()).toEqual([]);
+});
+
+test("devices that are gone are forgotten, and a failing push service doesn't stop a post", async () => {
+  const push = fakePushService(410);
+  await push.add(bob, "old-phone");
+  expect((await call("POST", "/posts", { as: ann, body: { caption: "One", photos: [] } })).status).toBe(200);
+  expect(push.take()).toHaveLength(1);
+  expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first("n")).toBe(1); // too new to be sure
+  await env.DB.prepare("UPDATE push_subscriptions SET created_at = 0").run();
+  await call("POST", "/posts", { as: ann, body: { caption: "Again", photos: [] } });
+  expect(push.take()).toHaveLength(1);
+  expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first("n")).toBe(0);
+
+  await push.add(bob, "new-phone");
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.mocked(fetch).mockRejectedValue(new Error("offline"));
+  expect((await call("POST", "/posts", { as: ann, body: { caption: "Two", photos: [] } })).status).toBe(200);
+  expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first("n")).toBe(1);
+});
+
+test("only real push services can be registered, and only the owner can remove a device", async () => {
+  const push = fakePushService();
+  const good = await push.add(bob, "bob-phone");
+  for (const endpoint of ["https://evil.test/x", "http://web.push.apple.com/x", "https://web.push.apple.com.evil.test/x", "https://fcm.googleapis.com:8443/x", "nonsense"]) {
+    expect((await call("PUT", "/notifications/device", { as: ann, body: { ...good, endpoint } })).status, endpoint).toBe(400);
+  }
+  const count = () => env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first("n");
+  await call("DELETE", "/notifications/device", { as: ann, body: { endpoint: good.endpoint } });
+  expect(await count()).toBe(1);
+  await call("DELETE", "/notifications/device", { as: bob, body: { endpoint: good.endpoint } });
+  expect(await count()).toBe(0);
 });

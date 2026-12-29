@@ -1,16 +1,18 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { APP_NAME, type Me } from "../shared/types";
 import { ApiError, SIGNED_OUT, api, messageOf } from "./api";
 import { AlbumPage, AlbumsPage } from "./pages/Albums";
 import { EditProfilePage } from "./pages/EditProfile";
 import { FamilyPage } from "./pages/Family";
 import { FeedPage } from "./pages/Feed";
+import { NotificationsPage } from "./pages/Notifications";
 import { PhotoPage } from "./pages/Photo";
 import { PostPage } from "./pages/Post";
 import { ProfilePage } from "./pages/Profile";
 import { SharePage } from "./pages/Share";
 import { SignInPage, WelcomePage } from "./pages/SignIn";
+import { refreshPush } from "./push";
 import { ErrorNote, Loading } from "./ui";
 
 const MeContext = createContext<{ me: Me; setMe: (me: Me) => void } | null>(null);
@@ -21,6 +23,7 @@ export function App() {
   const [me, setMe] = useState<Me | null>();
   const [error, setError] = useState<string>();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
 
   const load = () => {
     setError(undefined);
@@ -35,6 +38,16 @@ export function App() {
   useEffect(() => {
     window.scrollTo(0, 0); // braces matter: newer browsers return a promise, which React would treat as cleanup
   }, [pathname]);
+
+  useEffect(() => {
+    if (me?.id) refreshPush().catch(() => {}); // tried again next time the app opens
+  }, [me?.id]);
+  useEffect(() => {
+    // Sent by sw.js when someone taps a notification while the app is open.
+    const opened = (e: MessageEvent<{ path: string }>) => navigate(e.data.path);
+    navigator.serviceWorker?.addEventListener("message", opened);
+    return () => navigator.serviceWorker?.removeEventListener("message", opened);
+  }, [navigate]);
 
   if (pathname === "/welcome") return <WelcomePage onSignedIn={load} />;
   if (error) {
@@ -71,6 +84,7 @@ export function App() {
           <Route path="/albums" element={<AlbumsPage />} />
           <Route path="/albums/:id" element={<AlbumPage />} />
           <Route path="/family" element={<FamilyPage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/share" element={<SharePage />} />
           <Route path="/post/:id" element={<PostPage />} />
           <Route path="/profile/edit" element={<EditProfilePage />} />

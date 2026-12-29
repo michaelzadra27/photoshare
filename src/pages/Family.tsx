@@ -1,9 +1,11 @@
 import { type FormEvent, useState } from "react";
+import { Link } from "react-router-dom";
 import type { Member, SignInLink } from "../../shared/types";
 import { APP_NAME } from "../../shared/types";
 import { SIGNED_OUT, api, useLoad } from "../api";
 import { useMe } from "../App";
-import { Avatar, ConfirmDialog, Dialog, ErrorNote, Loading, PersonLink, useAction } from "../ui";
+import { forgetPush } from "../push";
+import { Avatar, ConfirmDialog, Dialog, ErrorNote, Loading, MyCode, PersonLink, useAction } from "../ui";
 
 type Issued = SignInLink & { name: string };
 
@@ -152,10 +154,12 @@ function LinkDialog({ issued, onClose }: { issued: Issued; onClose: () => void }
 
 function Account() {
   const { me } = useMe();
+  const [adding, setAdding] = useState(false);
   const { busy, error, run } = useAction();
   const signOut = () =>
     run(async () => {
       await api("POST", "/auth/logout");
+      await forgetPush().catch(() => {}); // the server has already stopped sending
       window.dispatchEvent(new Event(SIGNED_OUT));
     });
   return (
@@ -164,10 +168,37 @@ function Account() {
       <p>Signed in as {me.email}</p>
       <ErrorNote message={error} />
       <div className="buttons">
+        <button type="button" className="plain" onClick={() => setAdding(true)}>
+          Sign in on another device
+        </button>
+        <Link to="/notifications" className="button plain">
+          Notifications
+        </Link>
         <button type="button" className="plain" disabled={busy} onClick={signOut}>
           Sign out
         </button>
       </div>
+      {adding && (
+        <Dialog title="Sign in on another device" onClose={() => setAdding(false)}>
+          <ol className="steps">
+            <li>
+              On the other device, go to <strong>{location.host}</strong>
+            </li>
+            <li>
+              Enter <strong>{me.email}</strong> and tap <strong>I already have a code</strong>.
+            </li>
+            <li>
+              Get a code here, and type it there.
+              <MyCode />
+            </li>
+          </ol>
+          <div className="buttons">
+            <button type="button" className="quiet" onClick={() => setAdding(false)}>
+              Done
+            </button>
+          </div>
+        </Dialog>
+      )}
     </section>
   );
 }

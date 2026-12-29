@@ -126,6 +126,31 @@ export function ConfirmDialog(props: { title: string; body: string; action: stri
   );
 }
 
+/** A sign-in code for the person's own next device. */
+export function MyCode() {
+  const [code, setCode] = useState<string>();
+  const { busy, error, run } = useAction();
+  const getCode = () => run(async () => setCode((await api<{ code: string }>("POST", "/auth/my-code")).code));
+  return (
+    <>
+      {code ? (
+        <p role="status">
+          Your code is{" "}
+          <strong className="big-code">
+            {code.slice(0, 4)} {code.slice(4)}
+          </strong>
+          . It works once, for 15 minutes. Don't share it.
+        </p>
+      ) : (
+        <button type="button" disabled={busy} onClick={getCode}>
+          Get my code
+        </button>
+      )}
+      <ErrorNote message={error} />
+    </>
+  );
+}
+
 const REACTION_NAMES: Record<string, string> = { "❤️": "Love", "😂": "Funny", "😮": "Wow", "👏": "Applause", "😢": "Sad" };
 
 /** `path` is the photo or post, such as "/photos/123". */

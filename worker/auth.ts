@@ -65,6 +65,7 @@ export const requireUser = createMiddleware<App>(async (c, next) => {
     await c.env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE token_hash = ?").bind(now + SESSION_LENGTH, tokenHash).run();
     setSessionCookie(c, token);
   }
+  c.set("sessionHash", tokenHash);
   c.set("user", { id: row.id, email: row.email, name: row.name, role: row.role });
   await next();
 });
@@ -141,6 +142,12 @@ auth.post("/code", async (c) => {
   if (!used.meta.changes) fail(400, "That code was already used. Send a new one.");
   await startSession(c, row.user_id);
   return c.json({ ok: true });
+});
+
+/** For signing in on another device, or in the iPhone home screen app, which doesn't share Safari's sign-in. */
+auth.post("/my-code", requireUser, async (c) => {
+  const { code } = await createSignIn(c.env, new URL(c.req.url).origin, c.get("user").id, "email");
+  return c.json({ code });
 });
 
 auth.post("/logout", async (c) => {

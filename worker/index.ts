@@ -5,6 +5,7 @@ import { auth, requireUser } from "./auth";
 import type { App, Env } from "./env";
 import { members } from "./members";
 import { comments } from "./engagement";
+import { notifications } from "./notifications";
 import { deletePosts, photos, posts } from "./posts";
 import { profiles } from "./profiles";
 import { DAY, fail, readJson, text } from "./util";
@@ -37,6 +38,7 @@ app.route("/photos", photos);
 app.route("/profiles", profiles);
 app.route("/comments", comments);
 app.route("/albums", albums);
+app.route("/notifications", notifications);
 
 app.notFound((c) => c.json({ error: "Not found." }, 404));
 app.onError((error, c) => {
