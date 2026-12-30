@@ -36,11 +36,11 @@ export function randomToken(): string {
   return [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Eight uniformly random digits. */
+/** Six uniformly random digits. */
 export function randomCode(): string {
-  const limit = 4_200_000_000; // largest multiple of 1e8 below 2^32
+  const limit = 4_294_000_000; // largest multiple of 1e6 below 2^32
   const buffer = new Uint32Array(1);
   do crypto.getRandomValues(buffer);
   while (buffer[0] >= limit);
-  return String(buffer[0] % 100_000_000).padStart(8, "0");
+  return String(buffer[0] % 1_000_000).padStart(6, "0");
 }

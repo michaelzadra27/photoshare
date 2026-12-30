@@ -137,7 +137,7 @@ export function MyCode() {
         <p role="status">
           Your code is{" "}
           <strong className="big-code">
-            {code.slice(0, 4)} {code.slice(4)}
+            {code.slice(0, 3)} {code.slice(3)}
           </strong>
           . It works once, for 15 minutes. Don't share it.
         </p>

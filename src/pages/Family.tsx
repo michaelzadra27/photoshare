@@ -128,7 +128,7 @@ function LinkDialog({ issued, onClose }: { issued: Issued; onClose: () => void }
       <p>
         Or they can sign in with their email and this code:{" "}
         <strong>
-          {issued.code.slice(0, 4)} {issued.code.slice(4)}
+          {issued.code.slice(0, 3)} {issued.code.slice(3)}
         </strong>
       </p>
       <ErrorNote message={error && "Copying didn't work. Select the link above and copy it."} />

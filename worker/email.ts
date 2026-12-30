@@ -11,7 +11,7 @@ type SignInEmail = { to: string; name: string; link: string; code: string; invit
 
 /** Returns whether the email was accepted for delivery. */
 export async function sendSignInEmail(env: Env, { to, name, link, code, invitedBy }: SignInEmail): Promise<boolean> {
-  const prettyCode = `${code.slice(0, 4)} ${code.slice(4)}`;
+  const prettyCode = `${code.slice(0, 3)} ${code.slice(3)}`;
   const subject = invitedBy ? `${invitedBy} invited you to ${APP_NAME}` : `Sign in to ${APP_NAME}`;
   const intro = invitedBy
     ? `${invitedBy} invited you to ${APP_NAME}, our family's private place for posts and photos.`

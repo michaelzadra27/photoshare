@@ -99,7 +99,7 @@ test("asking to sign in looks the same for members and strangers, and only email
   expect([stranger.status, await stranger.text()]).toEqual([member.status, await member.text()]);
 
   const sent = log.mock.calls[0][0] as string;
-  const code = sent.match(/(\d{4} \d{4})/)![1];
+  const code = sent.match(/: (\d{3} \d{3})\n/)![1];
   const res = await call("POST", "/auth/code", { body: { email: "bob@family.test", code } });
   expect(res.status).toBe(200);
   expect(res.headers.get("set-cookie")).toMatch(/HttpOnly.*Secure.*SameSite=Lax/);
@@ -125,7 +125,7 @@ test("sign-in links work once and expire", async () => {
 
 test("a code locks after five wrong tries", async () => {
   const { code } = await createSignIn(env, ORIGIN, bobId, "email");
-  const wrong = code === "00000000" ? "00000001" : "00000000";
+  const wrong = code === "000000" ? "000001" : "000000";
   for (let i = 0; i < 5; i++) expect((await call("POST", "/auth/code", { body: { email: "bob@family.test", code: wrong } })).status).toBe(400);
   expect((await call("POST", "/auth/code", { body: { email: "bob@family.test", code } })).status).toBe(400);
 });

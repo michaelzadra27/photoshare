@@ -59,7 +59,7 @@ export function SignInPage({ onSignedIn }: { onSignedIn: () => void }) {
             </p>
           )}
           <label>
-            8-digit code
+            Sign-in code
             <input
               className="code"
               inputMode="numeric"
