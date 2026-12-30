@@ -23,7 +23,8 @@ The project started as "Photoshare". The app, Worker, database and bucket are al
 | workers.dev subdomain | Done: `apphestia` |
 | Successful deploy | Done 28 December 2026, at https://hestia.apphestia.workers.dev |
 | Real admin account | Done 28 December 2026 |
-| Email through Resend | Not started; needs a domain |
+| Main address | https://hestiaonline.app since 29 December 2026 (registered at Cloudflare, renews by 29 December 2027). The workers.dev address still works, but sign-ins and notifications are separate for each address |
+| Email through Resend | On since 29 December 2026, sending from `hello@mail.hestiaonline.app`. The DNS records are in Cloudflare; the key is the `RESEND_API_KEY` secret |
 
 ## Deploying changes
 
@@ -34,7 +35,7 @@ npm run deploy
 To make someone an admin, or get back in if you're locked out:
 
 ```bash
-npm run make-admin -- YOUR-EMAIL "YOUR NAME" https://hestia.apphestia.workers.dev
+npm run make-admin -- YOUR-EMAIL "YOUR NAME" https://hestiaonline.app
 ```
 
 The link it prints signs in whoever opens it first. Keep it out of screenshots and chats. Run the command again any time you need a new one.
@@ -123,7 +124,6 @@ npm run build
 
 - Real iPhones and Android phones, including HEIC photos and adding to the home screen
 - Downloading originals from the live site (signing in and sharing a photo both work there)
-- Real email delivery
 - Notifications on real iPhones and Android phones (a real one arrived in desktop Chrome)
 
 The browser walkthroughs used during development were throwaway scripts and aren't in the repo. Only the API has automated tests.
@@ -132,6 +132,5 @@ The browser walkthroughs used during development were throwaway scripts and aren
 
 1. Try it with one iPhone and one Android before inviting everyone, including downloading an original.
 2. Delete the old GitHub branches `claude/family-photo-app` and `claude/hestia-profiles`. Everything in them is on `main`, which is the default branch.
-3. Set up a domain and Resend if you want emails.
 
 Ideas that came up but weren't built: video, birthdays or moods on the home page.

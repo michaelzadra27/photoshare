@@ -81,6 +81,8 @@ If you are ever locked out, run step 6 again.
 
 ### Turn on email
 
+To use your own domain for the app, change `routes` in `wrangler.jsonc` (or remove it to use only the workers.dev address).
+
 Until email is set up, inviting someone gives you a link and code to text them. To have the app send emails:
 
 1. Create a [Resend](https://resend.com) account and verify a domain you own.

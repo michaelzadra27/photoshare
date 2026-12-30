@@ -19,10 +19,13 @@
   "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "hestia-photos" }],
   // Daily cleanup of expired sign-ins and abandoned uploads.
   "triggers": { "crons": ["17 9 * * *"] },
+  // The main address. The workers.dev one stays on so older links and notifications keep working.
+  "routes": [{ "pattern": "hestiaonline.app", "custom_domain": true }],
+  "workers_dev": true,
   "observability": { "enabled": true },
   "vars": {
     // Sender for sign-in emails. The domain must be verified in Resend.
     // Leave empty to run without email and share sign-in links yourself.
-    "EMAIL_FROM": ""
+    "EMAIL_FROM": "Hestia <hello@mail.hestiaonline.app>"
   }
 }
