@@ -6,6 +6,7 @@ import { AlbumPage, AlbumsPage } from "./pages/Albums";
 import { EditProfilePage } from "./pages/EditProfile";
 import { FamilyPage } from "./pages/Family";
 import { FeedPage } from "./pages/Feed";
+import { HomeScreenPage } from "./pages/HomeScreenGuide";
 import { NotificationsPage } from "./pages/Notifications";
 import { PhotoPage } from "./pages/Photo";
 import { PostPage } from "./pages/Post";
@@ -74,7 +75,7 @@ export function App() {
           <NavLink to="/family">Family</NavLink>
           <NavLink to={`/profile/${me.id}`}>Profile</NavLink>
           <NavLink to="/share" className="share">
-            Post
+            <span aria-hidden>+&nbsp;</span>Post
           </NavLink>
         </nav>
       </header>
@@ -84,6 +85,7 @@ export function App() {
           <Route path="/albums" element={<AlbumsPage />} />
           <Route path="/albums/:id" element={<AlbumPage />} />
           <Route path="/family" element={<FamilyPage />} />
+          <Route path="/home-screen" element={<HomeScreenPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/share" element={<SharePage />} />
           <Route path="/post/:id" element={<PostPage />} />

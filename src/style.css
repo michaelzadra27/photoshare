@@ -92,7 +92,7 @@ progress { width: 100%; height: 14px; accent-color: var(--link); }
 .top nav a { color: inherit; min-height: 48px; padding: 0 14px; display: flex; align-items: center; justify-content: center; text-decoration: none; }
 .top nav a:hover { text-decoration: underline; }
 .top nav a.active { font-weight: bold; box-shadow: inset 0 -4px 0 currentColor; }
-.top nav a.share { background: var(--on-bar); color: var(--bar); font-weight: bold; box-shadow: none; }
+.top nav a.share { background: #2563c4; color: #fff; font-weight: bold; min-height: 44px; margin: 4px; border-radius: 6px; white-space: nowrap; }
 .top :focus-visible { outline-color: currentColor; outline-offset: -4px; }
 @media (max-width: 640px) {
   .top nav { position: fixed; inset: auto 0 0; z-index: 1; background: var(--bar); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
@@ -227,6 +227,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: normal; cursor: pointer; }
 .check input { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: var(--link); }
 .steps { list-style: decimal; padding-left: 1.4em; display: grid; gap: 18px; }
+.steps button { display: flex; margin-top: 8px; }
 /* Pictures of an iPhone, so they keep its light colors in dark mode */
 .how { display: block; width: 100%; max-width: 360px; margin-top: 8px; background: #e4e6ea; border: 1px solid var(--line); font-family: -apple-system, system-ui, sans-serif; fill: #111; }
 .how .ring { fill: none; stroke: #e0301e; stroke-width: 3; }

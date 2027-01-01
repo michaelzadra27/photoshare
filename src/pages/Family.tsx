@@ -174,6 +174,9 @@ function Account() {
         <Link to="/notifications" className="button plain">
           Notifications
         </Link>
+        <Link to="/home-screen" className="button plain">
+          Add to home screen
+        </Link>
         <button type="button" className="plain" disabled={busy} onClick={signOut}>
           Sign out
         </button>

@@ -142,12 +142,28 @@ const HomeScreen = () => (
   </Picture>
 );
 
+/** Always reachable from Family, whatever device someone is on. */
+export function HomeScreenPage() {
+  return (
+    <>
+      <h1>Add to home screen</h1>
+      <HomeScreenGuide />
+      <section className="box">
+        <h2>On an Android phone</h2>
+        <p>
+          Open Hestia in Chrome, tap the ⋮ menu at the top, then tap <strong>Add to Home screen</strong>.
+        </p>
+      </section>
+    </>
+  );
+}
+
 export function HomeScreenGuide() {
   const { me } = useMe();
   return (
     <section className="box">
-      <h2>Put Hestia on your home screen</h2>
-      <p>iPhones and iPads only allow notifications from apps on the home screen. It takes about a minute. In Safari:</p>
+      <h2>On an iPhone or iPad</h2>
+      <p>Notifications only work once Hestia is on your home screen. It takes about a minute. Open Hestia in Safari, then:</p>
       <ol className="steps">
         <li>
           Tap the <strong>lines</strong> beside the address at the bottom of the screen.
@@ -170,7 +186,7 @@ export function HomeScreenGuide() {
           <Confirm />
         </li>
         <li>
-          Open <strong>Hestia</strong> from your home screen, then tap <strong>Turn on notifications</strong> on its Home page.
+          Open <strong>Hestia</strong> from your home screen, then turn on notifications from its Home page, or from <strong>Family</strong>, then <strong>Notifications</strong>.
           <HomeScreen />
         </li>
       </ol>
