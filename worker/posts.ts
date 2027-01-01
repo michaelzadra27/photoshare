@@ -14,6 +14,7 @@ import { notify } from "./notifications";
 import { DAY, fail, readJson, text } from "./util";
 
 const PAGE_SIZE = 12;
+const COMMENTS_SHOWN = 3;
 const MAX_POST_LENGTH = 5000;
 const VARIANTS = ["original", "large", "thumb"] as const;
 type Variant = (typeof VARIANTS)[number];
@@ -44,7 +45,7 @@ async function withPhotos(env: Env, rows: PostRow[], viewerId: string): Promise<
   if (!rows.length) return [];
   const inPosts = `(${rows.map(() => "?").join(",")})`;
   const ids = rows.map((r) => r.id);
-  const [photoRows, reactionRows, postReactionRows, postCommentRows] = await env.DB.batch<Record<string, never>>([
+  const [photoRows, reactionRows, postReactionRows, postCommentRows, latestRows] = await env.DB.batch<Record<string, never>>([
     env.DB.prepare(
       `SELECT ph.id, ph.post_id, ph.width, ph.height, ph.taken_at, ph.has_original,
          (SELECT COUNT(*) FROM comments c WHERE c.photo_id = ph.id) AS comment_count
@@ -58,6 +59,15 @@ async function withPhotos(env: Env, rows: PostRow[], viewerId: string): Promise<
       `SELECT post_id, emoji, COUNT(*) AS n, MAX(user_id = ?) AS mine FROM reactions WHERE post_id IN ${inPosts} GROUP BY post_id, emoji`,
     ).bind(viewerId, ...ids),
     env.DB.prepare(`SELECT post_id, COUNT(*) AS n FROM comments WHERE post_id IN ${inPosts} GROUP BY post_id`).bind(...ids),
+    env.DB.prepare(
+      `SELECT c.*, u.name, u.avatar_at FROM (
+         SELECT *, ROW_NUMBER() OVER (PARTITION BY on_post ORDER BY created_at DESC, id DESC) AS recency FROM (
+           SELECT id, body, created_at, user_id, photo_id, post_id AS on_post FROM comments WHERE post_id IN ${inPosts}
+           UNION ALL
+           SELECT c.id, c.body, c.created_at, c.user_id, c.photo_id, ph.post_id FROM photos ph JOIN comments c ON c.photo_id = ph.id WHERE ph.post_id IN ${inPosts}
+         )
+       ) c JOIN users u ON u.id = c.user_id WHERE c.recency <= ${COMMENTS_SHOWN} ORDER BY c.recency DESC`,
+    ).bind(...ids, ...ids),
   ]);
 
   const photos = new Map<string, Photo>();
@@ -95,6 +105,7 @@ async function withPhotos(env: Env, rows: PostRow[], viewerId: string): Promise<
       reactions: {},
       myReaction: null,
       commentCount: 0,
+      latestComments: [],
     }),
   );
   const postById = new Map(result.map((p) => [p.id, p]));
@@ -104,6 +115,16 @@ async function withPhotos(env: Env, rows: PostRow[], viewerId: string): Promise<
     if (r.mine) post.myReaction = r.emoji;
   }
   for (const r of postCommentRows.results as unknown as { post_id: string; n: number }[]) postById.get(r.post_id)!.commentCount = r.n;
+  type LatestRow = { id: string; body: string; created_at: number; user_id: string; name: string; avatar_at: number | null; photo_id: string | null; on_post: string };
+  for (const r of latestRows.results as unknown as LatestRow[]) {
+    postById.get(r.on_post)!.latestComments.push({
+      id: r.id,
+      body: r.body,
+      createdAt: r.created_at,
+      author: { id: r.user_id, name: r.name, avatar: r.avatar_at },
+      photoId: r.photo_id,
+    });
+  }
   return result;
 }
 

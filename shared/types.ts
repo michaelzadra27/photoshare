@@ -38,6 +38,8 @@ export type Post = Engagement & {
   author: Person;
   album: { id: string; title: string } | null;
   photos: Photo[];
+  /** The newest few on the post or any of its photos, oldest first. */
+  latestComments: (Comment & { photoId: string | null })[];
 };
 
 export type PostPage = { posts: Post[]; nextCursor: string | null };

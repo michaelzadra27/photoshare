@@ -88,7 +88,9 @@ npm run build
 | `public/sw.js`, `src/push.ts` | Showing notifications; turning them on and off in the browser |
 | `worker/albums.ts`, `worker/email.ts` | Albums; Resend emails |
 | `shared/types.ts` | Types, limits, and the profile options (fonts, patterns, fields) |
+| `src/Carousel.tsx` | Swiping between photos in the feed; uses the browser's own scrolling |
 | `src/pages/` | One file per screen |
+| `src/pages/HomeScreenGuide.tsx` | Picture guide for iPhones, drawn in SVG from December 2026 Safari screenshots. Redraw it if Apple moves things |
 | `src/theme.ts` | Turns a profile's theme into CSS variables; ready-made looks |
 | `src/images.ts`, `src/jpeg.ts` | Resizing photos in the browser; removing metadata from originals |
 | `migrations/` | Database schema |

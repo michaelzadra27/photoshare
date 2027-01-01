@@ -97,7 +97,7 @@ Until email is set up, inviting someone gives you a link and code to text them. 
 
 ## Add it to a phone
 
-- **iPhone:** open the app in Safari, tap Share, then Add to Home Screen. The first time you open it from there, sign in with the 6-digit code, because emailed links open in Safari instead.
+- **iPhone:** open the app in Safari and follow the picture guide under Family, then Notifications. If the home screen app asks you to sign in, use the 6-digit code, because emailed links open in Safari instead.
 - **Android:** open the app in Chrome, then choose Add to Home screen from the menu.
 
 To sign in on a second device, go to Family, then "Sign in on another device", for a code that lasts 15 minutes.

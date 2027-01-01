@@ -3,33 +3,44 @@ import { Link } from "react-router-dom";
 import type { Post, PostPage } from "../../shared/types";
 import { api, messageOf } from "../api";
 import { PostCard } from "../PostCard";
-import { ErrorNote, Loading } from "../ui";
+import { ErrorNote, Loading, useAction } from "../ui";
 import { NotificationsPrompt } from "./Notifications";
 
-export function PostList({ album, author, empty }: { album?: string; author?: string; empty: React.ReactNode }) {
+/** `heading` adds a bar on top with a Refresh button. */
+export function PostList({ album, author, heading, empty }: { album?: string; author?: string; heading?: string; empty: React.ReactNode }) {
   const [posts, setPosts] = useState<Post[]>();
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState<string>();
+  const refreshing = useAction();
   const loading = useRef(false);
+  const latest = useRef(0);
   const end = useRef<HTMLDivElement>(null);
 
-  const load = useCallback(
+  /** Loading from the top replaces the list, and drops the result of anything still loading. */
+  const fetchPage = useCallback(
     async (from: string | null) => {
-      if (loading.current) return;
+      if (from && loading.current) return;
+      const request = ++latest.current;
       loading.current = true;
-      setError(undefined);
       try {
         const query = new URLSearchParams({ ...(album && { album }), ...(author && { author }), ...(from && { cursor: from }) });
         const page = await api<PostPage>("GET", `/posts?${query}`);
+        if (request !== latest.current) return;
+        setError(undefined);
         setPosts((old) => (from ? [...(old ?? []), ...page.posts] : page.posts));
         setCursor(page.nextCursor);
-      } catch (e) {
-        setError(messageOf(e));
       } finally {
-        loading.current = false;
+        if (request === latest.current) loading.current = false;
       }
     },
     [album, author],
+  );
+  const load = useCallback(
+    (from: string | null) => {
+      setError(undefined);
+      return fetchPage(from).catch((e) => setError(messageOf(e)));
+    },
+    [fetchPage],
   );
 
   useEffect(() => {
@@ -46,6 +57,15 @@ export function PostList({ album, author, empty }: { album?: string; author?: st
   if (!posts) return error ? <ErrorNote message={error} retry={() => load(null)} /> : <Loading />;
   return (
     <>
+      {heading && (
+        <div className="page-head">
+          <h1>{heading}</h1>
+          <button type="button" className="plain" disabled={refreshing.busy} onClick={() => refreshing.run(() => fetchPage(null))}>
+            {refreshing.busy ? "Refreshing…" : "Refresh"}
+          </button>
+        </div>
+      )}
+      <ErrorNote message={refreshing.error} />
       {posts.length === 0 && <div className="empty">{empty}</div>}
       <div className="feed">
         {posts.map((post) => (
@@ -69,9 +89,9 @@ export function PostList({ album, author, empty }: { album?: string; author?: st
 export function FeedPage() {
   return (
     <>
-      <h1 className="sr-only">Latest posts</h1>
       <NotificationsPrompt />
       <PostList
+        heading="Latest posts"
         empty={
           <>
             <h2>Nothing here yet</h2>

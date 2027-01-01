@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type TouchEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { Photo, Post } from "../../shared/types";
 import { api, photoUrl, useLoad } from "../api";
@@ -32,13 +32,29 @@ export function PhotoPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [previous, next, navigate]);
 
+  const touch = useRef<{ x: number; y: number }>(undefined);
+  const startSwipe = (e: TouchEvent) => {
+    const { clientX: x, clientY: y } = e.touches[0];
+    // Leaves alone pinching, moving around a zoomed-in photo, and the phone's own swipe from the edge.
+    const ours = e.touches.length === 1 && (window.visualViewport?.scale ?? 1) < 1.05 && x > 24 && x < window.innerWidth - 24;
+    touch.current = ours ? { x, y } : undefined;
+  };
+  const endSwipe = (e: TouchEvent) => {
+    if (!touch.current) return;
+    const dx = e.changedTouches[0].clientX - touch.current.x;
+    const dy = e.changedTouches[0].clientY - touch.current.y;
+    touch.current = undefined;
+    const to = dx < 0 ? next : previous;
+    if (to && Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) navigate(`/photo/${to.id}`, { replace: true });
+  };
+
   if (!post || index < 0) return loaded.error ? <ErrorNote message={loaded.error} retry={loaded.reload} /> : <Loading />;
   const photo = post.photos[index];
   const updatePhoto = (updated: Photo) => setPost((p) => p && { ...p, photos: p.photos.map((x) => (x.id === updated.id ? updated : x)) });
 
   return (
     <article className="photo-page">
-      <div className="stage">
+      <div className="stage" onTouchStart={startSwipe} onTouchEnd={endSwipe} onTouchCancel={() => (touch.current = undefined)}>
         <img key={photo.id} src={photoUrl(photo.id, "large")} width={photo.width} height={photo.height} alt={altText(post, photo)} />
       </div>
       <div className="details">

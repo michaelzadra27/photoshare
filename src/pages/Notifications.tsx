@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { NotificationSettings } from "../../shared/types";
 import { api, useLoad } from "../api";
-import { useMe } from "../App";
 import { type PushState, pushState, turnOff, turnOn } from "../push";
-import { ErrorNote, Loading, MyCode, useAction } from "../ui";
+import { ErrorNote, Loading, useAction } from "../ui";
+import { HomeScreenGuide } from "./HomeScreenGuide";
 
 function usePushState() {
   const [state, setState] = useState<PushState>();
@@ -84,32 +84,6 @@ function Choices({ initial }: { initial: NotificationSettings }) {
       </label>
       <p className="muted">These apply to all your devices.</p>
       <ErrorNote message={error} />
-    </section>
-  );
-}
-
-function HomeScreenGuide() {
-  const { me } = useMe();
-  return (
-    <section className="box">
-      <h2>Put Hestia on your home screen</h2>
-      <p>iPhones and iPads only allow notifications from apps on the home screen. It takes about a minute.</p>
-      <ol className="steps">
-        <li>Tap your browser's Share button, a square with an arrow pointing up. If you don't see it, tap the ••• button first.</li>
-        <li>
-          Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>. You may need to scroll down or tap More to find it.
-        </li>
-        <li>
-          Come back here and get a sign-in code. The home screen app needs its own sign-in.
-          <MyCode />
-        </li>
-        <li>
-          Open Hestia from your home screen. Enter <strong>{me.email}</strong>, tap <strong>I already have a code</strong>, and type the code.
-        </li>
-        <li>
-          In that app, tap <strong>Turn on notifications</strong> on the Home page.
-        </li>
-      </ol>
     </section>
   );
 }

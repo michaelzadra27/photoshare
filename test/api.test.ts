@@ -228,6 +228,24 @@ test("reactions and comments", async () => {
   expect((await call("DELETE", `/comments/${comment.id}`, { as: admin })).status).toBe(200);
 });
 
+test("posts carry their latest three comments, from any of their photos", async () => {
+  const quiet = await share(ann);
+  const { id, photoIds: [one, two] } = await share(ann, 2);
+  const { id: textId } = await json(call("POST", "/posts", { as: ann, body: { caption: "Dinner at 6", photos: [] } }));
+  const say = (path: string, body: string) => call("POST", `${path}/comments`, { as: bob, body: { body } });
+  for (const [i, photo] of [one, two, one, two].entries()) await say(`/photos/${photo}`, `c${i}`);
+  await say(`/posts/${textId}`, "On my way");
+  // Comments made in the same millisecond have no set order, so space them out.
+  for (let i = 0; i < 4; i++) await env.DB.prepare("UPDATE comments SET created_at = ? WHERE body = ?").bind(1000 + i, `c${i}`).run();
+
+  const { posts } = await json(call("GET", "/posts", { as: ann }));
+  const latest = (postId: string) => posts.find((p: any) => p.id === postId).latestComments;
+  expect(latest(id).map((c: any) => [c.body, c.photoId])).toEqual([["c1", two], ["c2", one], ["c3", two]]);
+  expect(latest(id)[0]).toMatchObject({ createdAt: 1001, author: { id: bobId, name: "bob", avatar: null } });
+  expect(latest(textId)).toMatchObject([{ body: "On my way", photoId: null }]);
+  expect(latest(quiet.id)).toEqual([]);
+});
+
 test("only the author or an admin can edit or delete, and deleting removes the files", async () => {
   const post = await share(ann, 2);
   const [first, second] = post.photoIds;

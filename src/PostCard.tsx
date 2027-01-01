@@ -3,9 +3,8 @@ import { Link } from "react-router-dom";
 import type { Album, Photo, Post } from "../shared/types";
 import { api, photoUrl, useLoad } from "./api";
 import { useMe } from "./App";
+import { Carousel } from "./Carousel";
 import { Avatar, ConfirmDialog, Dialog, ErrorNote, PersonLink, Reactions, plural, timeAgo, useAction } from "./ui";
-
-const GRID_LIMIT = 6;
 
 export const altText = (post: Post, photo: Photo) => {
   const position = post.photos.length > 1 ? ` (${post.photos.indexOf(photo) + 1} of ${post.photos.length})` : "";
@@ -15,55 +14,65 @@ export const altText = (post: Post, photo: Photo) => {
 /** `onChange(null)` means the post was deleted. */
 export function PostCard(props: { post: Post; onChange: (post: Post | null) => void; linkToComments?: boolean }) {
   const { post, onChange, linkToComments = true } = props;
-  const [single] = post.photos;
-  const shown = post.photos.slice(0, GRID_LIMIT);
-  const more = post.photos.length - shown.length;
+  const [index, setIndex] = useState(0);
+  const { photos } = post;
+  // Reactions and comments belong to each photo, so these follow the one on screen.
+  const photo = photos[Math.min(index, photos.length - 1)] as Photo | undefined;
   return (
     <article className="post">
       <PostHeading post={post} onChange={onChange} />
-      {post.photos.length === 0 ? null : post.photos.length === 1 ? (
-        <Link to={`/photo/${single.id}`} className="single">
-          <img src={photoUrl(single.id, "large")} width={single.width} height={single.height} alt={altText(post, single)} loading="lazy" />
-        </Link>
-      ) : (
-        <div className={`grid count-${shown.length}`}>
-          {shown.map((photo, i) => (
-            <Link key={photo.id} to={`/photo/${photo.id}`}>
-              <img src={photoUrl(photo.id, "thumb")} alt={altText(post, photo)} loading="lazy" />
-              {more > 0 && i === shown.length - 1 && <span className="more">+{more}</span>}
-            </Link>
-          ))}
-        </div>
-      )}
+      {photo &&
+        (photos.length === 1 ? (
+          <Link to={`/photo/${photo.id}`} className="single">
+            <img src={photoUrl(photo.id, "large")} width={photo.width} height={photo.height} alt={altText(post, photo)} loading="lazy" />
+          </Link>
+        ) : (
+          <Carousel post={post} index={index} onIndex={setIndex} />
+        ))}
       {post.caption && <p className="caption">{post.caption}</p>}
-      {post.photos.length === 0 ? (
-        <div className="post-foot">
-          <Reactions path={`/posts/${post.id}`} item={post} onChange={onChange} />
-          {linkToComments && <Link to={`/post/${post.id}`}>{commentLabel(post.commentCount)}</Link>}
-        </div>
-      ) : post.photos.length === 1 ? (
-        <div className="post-foot">
-          <Reactions path={`/photos/${single.id}`} item={single} onChange={(photo) => onChange({ ...post, photos: [photo] })} />
-          <Link to={`/photo/${single.id}`}>{commentLabel(single.commentCount)}</Link>
-        </div>
-      ) : (
-        <GroupSummary post={post} />
-      )}
+      <div className="post-foot">
+        {photo ? (
+          <>
+            <Reactions
+              key={photo.id}
+              path={`/photos/${photo.id}`}
+              item={photo}
+              onChange={(next) => onChange({ ...post, photos: photos.map((p) => (p.id === next.id ? next : p)) })}
+            />
+            <Link to={`/photo/${photo.id}`}>{commentLabel(photo.commentCount, photos.length > 1)}</Link>
+          </>
+        ) : (
+          <>
+            <Reactions path={`/posts/${post.id}`} item={post} onChange={onChange} />
+            {linkToComments && <Link to={`/post/${post.id}`}>{commentLabel(post.commentCount)}</Link>}
+          </>
+        )}
+      </div>
+      {linkToComments && <LatestComments post={post} />}
     </article>
   );
 }
 
-const commentLabel = (count: number) => (count ? plural(count, "comment") : "Add a comment");
+const commentLabel = (count: number, onePhoto = false) =>
+  (count ? plural(count, "comment") : onePhoto ? "Comment" : "Add a comment") + (onePhoto ? " on this photo" : "");
 
-function GroupSummary({ post }: { post: Post }) {
-  const comments = post.photos.reduce((n, p) => n + p.commentCount, 0);
-  const reactions = post.photos.reduce((n, p) => n + Object.values(p.reactions).reduce((a, b) => a + b, 0), 0);
+function LatestComments({ post }: { post: Post }) {
+  if (!post.latestComments.length) return null;
   return (
-    <p className="post-foot muted">
-      {[plural(post.photos.length, "photo"), reactions && plural(reactions, "reaction"), comments && plural(comments, "comment")]
-        .filter(Boolean)
-        .join(", ")}
-    </p>
+    <ul className="latest" aria-label="Latest comments">
+      {post.latestComments.map((c) => {
+        const number = post.photos.length > 1 ? post.photos.findIndex((p) => p.id === c.photoId) + 1 : 0;
+        return (
+          <li key={c.id}>
+            <PersonLink person={c.author} />{" "}
+            <Link to={c.photoId ? `/photo/${c.photoId}` : `/post/${post.id}`} className="words">
+              {number > 0 && <span className="muted">on photo {number}: </span>}
+              {c.body}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
